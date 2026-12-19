@@ -3,9 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Park Assist — Global Paid Parking Finder & Owner Contacts</title>
+  <title>Park Assist — Global Live Parking Finder</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <style>
     :root {
       --bg-dark: #0b1220;
@@ -156,6 +159,14 @@
       cursor: pointer;
     }
     .rate-tab.active { background: var(--card-bg); color: var(--text-main); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .status-bar {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 0.25rem;
+    }
     .spots-list {
       overflow-y: auto;
       display: flex;
@@ -195,12 +206,7 @@
       gap: 0.25rem;
     }
     .phone-link:hover { text-decoration: underline; }
-    .maps-link {
-      color: var(--blue);
-      font-weight: 600;
-      text-decoration: none;
-      font-size: 0.78rem;
-    }
+    .maps-link { color: var(--blue); font-weight: 600; text-decoration: none; font-size: 0.78rem; }
     .maps-link:hover { text-decoration: underline; }
     .spot-tags { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.65rem; }
     .tag {
@@ -274,6 +280,21 @@
       box-shadow: var(--shadow);
     }
     #map { width: 100%; height: 100%; }
+    .map-status-pill {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: rgba(15, 23, 42, 0.88);
+      color: #fff;
+      padding: 0.4rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      pointer-events: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
     .map-floating-controls {
       position: absolute;
       bottom: 24px;
@@ -299,7 +320,6 @@
       gap: 0.4rem;
     }
     .map-fab:hover { border-color: var(--blue); color: var(--blue); }
-    .map-fab.emerald-fab:hover { border-color: var(--emerald); color: var(--emerald); }
     .price-marker {
       background: var(--card-bg);
       color: var(--text-main);
@@ -427,7 +447,7 @@
 </head>
 <body>
   <header>
-    <div class="brand">🅿️ Park Assist <span style="font-size:0.75rem; opacity:0.75; font-weight:500;">Global</span></div>
+    <div class="brand">🅿️ Park Assist <span style="font-size:0.75rem; opacity:0.75; font-weight:500;">Global Live</span></div>
     <div class="nav-tabs">
       <button class="nav-btn active" id="tabFind" onclick="switchTab('find')">Find Parking</button>
       <button class="nav-btn" id="tabBookings" onclick="switchTab('bookings')">
@@ -446,7 +466,7 @@
       <div class="controls-card">
         <div class="search-row">
           <input id="searchInput" class="search-input" type="text"
-            placeholder="Search any city or place worldwide (e.g. London, Dubai, Surat)..."
+            placeholder="Search any city or place worldwide (e.g. Mumbai, London, Dubai)..."
             oninput="renderAll()"
             onkeydown="if(event.key==='Enter') searchGlobalPlace()" />
           <button class="btn-primary" onclick="searchGlobalPlace()">Go</button>
@@ -459,13 +479,17 @@
         </div>
         <div class="pill-row" id="amenityPills"></div>
       </div>
+      <div class="status-bar">
+        <span id="spotCountLabel">Loading spots...</span>
+        <span style="font-size:0.72rem;">Pan/zoom to auto-load live OSM lots</span>
+      </div>
       <div class="spots-list" id="spotsList"></div>
     </aside>
 
     <section class="map-panel">
       <div id="map"></div>
+      <div id="mapStatusPill" class="map-status-pill">Auto-loading parking in view...</div>
       <div class="map-floating-controls">
-        <button class="map-fab emerald-fab" onclick="loadPaidSpotsAtMapCenter()">🔍 Search Paid Spots Here</button>
         <button class="map-fab" onclick="locateUser()">📍 Near Me</button>
       </div>
     </section>
@@ -546,36 +570,34 @@
 
   <script>
     const CITIES = [
-      { name: 'Worldwide', coords: [20.5937, 78.9629], zoom: 3 },
       { name: 'Surat', coords: [21.1900, 72.8350], zoom: 13 },
-      { name: 'Mumbai', coords: [19.0760, 72.8777], zoom: 12 },
-      { name: 'New York', coords: [40.7580, -73.9855], zoom: 13 },
-      { name: 'London', coords: [51.5074, -0.1278], zoom: 13 },
+      { name: 'Mumbai', coords: [19.0760, 72.8777], zoom: 13 },
+      { name: 'Delhi NCR', coords: [28.6315, 77.2167], zoom: 13 },
+      { name: 'Bengaluru', coords: [12.9716, 77.5946], zoom: 13 },
+      { name: 'New York', coords: [40.7580, -73.9855], zoom: 14 },
+      { name: 'London', coords: [51.5074, -0.1278], zoom: 14 },
       { name: 'Dubai', coords: [25.2048, 55.2708], zoom: 13 },
-      { name: 'Tokyo', coords: [35.6762, 139.6503], zoom: 13 },
-      { name: 'Sydney', coords: [-33.8688, 151.2093], zoom: 13 }
+      { name: 'Tokyo', coords: [35.6762, 139.6503], zoom: 14 }
     ];
 
-    const AMENITIES = ['All', 'Has Phone', 'Paid Lot', '24/7 Access', 'Covered', 'EV Charging', 'Valet'];
+    const AMENITIES = ['All', 'Has Phone', 'Paid Lot', 'Free Public Lot', '24/7 Access', 'Covered'];
 
-    let spots = [
-      // Verified Surat Paid Parking Lots with Owner Phone Numbers
-      { id: 101, name: 'ADS Parking', city: 'Surat', area: 'Maan Darwaja, Salabatpura', phone: '+91 98254 94172', operator: 'ADS Parking', hours: 'Call for hours', lat: 21.1862, lng: 72.8367, hourly: 40, daily: 200, monthly: 3000, amenities: ['Paid Lot', 'Has Phone'], slots: 15 },
-      { id: 102, name: 'SMC Pay & Park', city: 'Surat', area: 'Purshotam Nagar, New Textile Market', phone: '+91 63529 61349', operator: 'Surat Municipal Corp', hours: 'Call for hours', lat: 21.1895, lng: 72.8421, hourly: 30, daily: 150, monthly: 2500, amenities: ['Paid Lot', 'Has Phone'], slots: 22 },
-      { id: 103, name: 'GOPI TALAWO PARKING', city: 'Surat', area: 'Navsari Bazar Rd, Rustampura', phone: '+91 76983 08717', operator: 'Gopi Talaw Lot', hours: 'Call for hours', lat: 21.1880, lng: 72.8285, hourly: 35, daily: 180, monthly: 2800, amenities: ['Paid Lot', 'Has Phone'], slots: 12 },
-      { id: 104, name: 'Pay & Parking (Moti Begumwadi)', city: 'Surat', area: '6, Moti Begum Wadi Rd, New Textile Market', phone: '+91 98253 56155', operator: 'Private Operator', hours: 'Call for hours', lat: 21.1912, lng: 72.8388, hourly: 40, daily: 200, monthly: 3200, amenities: ['Paid Lot', 'Has Phone'], slots: 10 },
-      { id: 105, name: 'Multilevel Parking (Ring Road)', city: 'Surat', area: 'Salasar Hanuman Marg, Ring Road', phone: '+91 93208 71401', operator: 'Ring Road Multi-Level', hours: 'Open 24 Hours', lat: 21.1874, lng: 72.8452, hourly: 50, daily: 250, monthly: 3800, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access'], slots: 45 },
-
-      // Global Sample Hubs (plus live OSM loading anywhere in the world)
-      { id: 1, name: 'BKC Corporate Plaza Parking', city: 'Mumbai', area: 'Bandra Kurla Complex (BKC)', phone: '+91 22 2659 1000', operator: 'BKC Parking Ops', hours: 'Open 24 Hours', lat: 19.0653, lng: 72.8682, hourly: 80, daily: 450, monthly: 6500, amenities: ['Paid Lot', 'Has Phone', 'Covered', 'EV Charging', '24/7 Access', 'Valet'], slots: 18 },
-      { id: 2, name: 'Icon Parking Times Square', city: 'New York', area: 'W 45th St, Midtown Manhattan', phone: '+1 212-246-9120', operator: 'Icon Parking', hours: 'Open 24 Hours', lat: 40.7589, lng: -73.9851, hourly: 450, daily: 2800, monthly: 38000, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access', 'Valet'], slots: 14 },
-      { id: 3, name: 'Q-Park Leicester Square', city: 'London', area: 'Whitcomb St, West End', phone: '+44 113 238 4200', operator: 'Q-Park UK', hours: 'Open 24 Hours', lat: 51.5101, lng: -0.1308, hourly: 400, daily: 2600, monthly: 35000, amenities: ['Paid Lot', 'Has Phone', 'Covered', 'EV Charging', '24/7 Access'], slots: 26 },
-      { id: 4, name: 'Dubai Mall Fashion Parking', city: 'Dubai', area: 'Downtown Dubai', phone: '+971 800 38224 6255', operator: 'Emaar Parking', hours: 'Open 24 Hours', lat: 25.1972, lng: 55.2796, hourly: 250, daily: 1500, monthly: 20000, amenities: ['Paid Lot', 'Has Phone', 'Covered', 'EV Charging', 'Valet'], slots: 60 },
-      { id: 5, name: 'Times Shibuya Station Garage', city: 'Tokyo', area: 'Shibuya-ku, Tokyo', phone: '+81 3-3213-8924', operator: 'Times24 Co.', hours: 'Open 24 Hours', lat: 35.6595, lng: 139.7004, hourly: 350, daily: 2100, monthly: 30000, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access'], slots: 19 },
-      { id: 6, name: 'Wilson Parking Opera House', city: 'Sydney', area: '2A Macquarie St, Sydney', phone: '+61 2 9247 7599', operator: 'Wilson Parking', hours: 'Open 24 Hours', lat: -33.8587, lng: 151.2140, hourly: 380, daily: 2400, monthly: 32000, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access'], slots: 31 }
+    // Seed verified lots (always kept; live OSM spots merge dynamically as you pan/zoom)
+    const SEED_SPOTS = [
+      { id: 101, name: 'ADS Parking', city: 'Surat', area: 'Maan Darwaja, Salabatpura', phone: '+91 98254 94172', hours: 'Call for hours', lat: 21.1862, lng: 72.8367, hourly: 40, daily: 200, monthly: 3000, amenities: ['Paid Lot', 'Has Phone'], slots: 15 },
+      { id: 102, name: 'SMC Pay & Park', city: 'Surat', area: 'Purshotam Nagar, New Textile Market', phone: '+91 63529 61349', hours: 'Call for hours', lat: 21.1895, lng: 72.8421, hourly: 30, daily: 150, monthly: 2500, amenities: ['Paid Lot', 'Has Phone'], slots: 22 },
+      { id: 103, name: 'GOPI TALAWO PARKING', city: 'Surat', area: 'Navsari Bazar Rd, Rustampura', phone: '+91 76983 08717', hours: 'Call for hours', lat: 21.1880, lng: 72.8285, hourly: 35, daily: 180, monthly: 2800, amenities: ['Paid Lot', 'Has Phone'], slots: 12 },
+      { id: 104, name: 'Pay & Parking (Moti Begumwadi)', city: 'Surat', area: '6, Moti Begum Wadi Rd, New Textile Market', phone: '+91 98253 56155', hours: 'Call for hours', lat: 21.1912, lng: 72.8388, hourly: 40, daily: 200, monthly: 3200, amenities: ['Paid Lot', 'Has Phone'], slots: 10 },
+      { id: 105, name: 'Multilevel Parking (Ring Road)', city: 'Surat', area: 'Salasar Hanuman Marg, Ring Road', phone: '+91 93208 71401', hours: 'Open 24 Hours', lat: 21.1874, lng: 72.8452, hourly: 50, daily: 250, monthly: 3800, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access'], slots: 45 },
+      { id: 1, name: 'BKC Corporate Plaza Parking', city: 'Mumbai', area: 'Bandra Kurla Complex (BKC)', phone: '+91 22 2659 1000', hours: 'Open 24 Hours', lat: 19.0653, lng: 72.8682, hourly: 80, daily: 450, monthly: 6500, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access'], slots: 18 },
+      { id: 2, name: 'Icon Parking Times Square', city: 'New York', area: 'W 45th St, Midtown Manhattan', phone: '+1 212-246-9120', hours: 'Open 24 Hours', lat: 40.7589, lng: -73.9851, hourly: 450, daily: 2800, monthly: 38000, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access'], slots: 14 },
+      { id: 3, name: 'Q-Park Leicester Square', city: 'London', area: 'Whitcomb St, West End', phone: '+44 113 238 4200', hours: 'Open 24 Hours', lat: 51.5101, lng: -0.1308, hourly: 400, daily: 2600, monthly: 35000, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access'], slots: 26 },
+      { id: 4, name: 'Dubai Mall Fashion Parking', city: 'Dubai', area: 'Downtown Dubai', phone: '+971 800 38224 6255', hours: 'Open 24 Hours', lat: 25.1972, lng: 55.2796, hourly: 250, daily: 1500, monthly: 20000, amenities: ['Paid Lot', 'Has Phone', 'Covered'], slots: 60 },
+      { id: 5, name: 'Times Shibuya Station Garage', city: 'Tokyo', area: 'Shibuya-ku, Tokyo', phone: '+81 3-3213-8924', hours: 'Open 24 Hours', lat: 35.6595, lng: 139.7004, hourly: 350, daily: 2100, monthly: 30000, amenities: ['Paid Lot', 'Has Phone', 'Covered', '24/7 Access'], slots: 19 }
     ];
 
-    let selectedCity = 'Worldwide';
+    let spots = [...SEED_SPOTS];
+    let selectedCity = 'Surat';
     let selectedAmenity = 'All';
     let rateMode = 'hourly';
     let activeSpotId = null;
@@ -584,13 +606,27 @@
     let userCoords = null;
     let carMarker = null;
     let markersById = {};
+    let fetchTimer = null;
+    let activeController = null;
 
+    // Initialize Leaflet Map + MarkerClusterGroup
     const map = L.map('map').setView([21.1900, 72.8350], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© OpenStreetMap contributors'
     }).addTo(map);
-    const markersLayer = L.layerGroup().addTo(map);
+
+    const clusterGroup = L.markerClusterGroup({
+      chunkedLoading: true,
+      maxClusterRadius: 50,
+      spiderfyOnMaxZoom: true,
+      showCoverageOnHover: false
+    });
+    map.addLayer(clusterGroup);
+
+    function setMapStatus(text) {
+      document.getElementById('mapStatusPill').textContent = text;
+    }
 
     function getDistanceKm(lat1, lng1, lat2, lng2) {
       const R = 6371;
@@ -607,7 +643,7 @@
       t.textContent = msg;
       t.style.display = 'block';
       clearTimeout(t._timer);
-      t._timer = setTimeout(() => { t.style.display = 'none'; }, 3800);
+      t._timer = setTimeout(() => { t.style.display = 'none'; }, 3500);
     }
 
     function applyTheme(theme) {
@@ -641,29 +677,22 @@
     function selectCity(cityName) {
       selectedCity = cityName;
       const c = CITIES.find(x => x.name === cityName);
-      if (c) {
-        map.flyTo(c.coords, c.zoom, { duration: 1.1 });
-        if (cityName !== 'Worldwide') {
-          loadRealPaidSpots(c.coords[0], c.coords[1], cityName);
-        }
-      }
+      if (c) map.flyTo(c.coords, c.zoom, { duration: 1.0 });
       renderAll();
     }
 
     async function searchGlobalPlace() {
       const q = document.getElementById('searchInput').value.trim();
       if (!q) return;
-      showToast(`Searching "${q}" worldwide...`);
+      setMapStatus(`Searching "${q}"...`);
       try {
         const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
         const data = await res.json();
         if (data && data.length) {
           const lat = parseFloat(data[0].lat);
           const lng = parseFloat(data[0].lon);
-          const label = data[0].display_name.split(',')[0];
-          selectedCity = 'Worldwide';
-          map.flyTo([lat, lng], 14, { duration: 1.1 });
-          await loadRealPaidSpots(lat, lng, label);
+          selectedCity = '';
+          map.flyTo([lat, lng], 14, { duration: 1.0 });
         } else {
           showToast('Location not found. Try a city or landmark name.');
         }
@@ -685,11 +714,12 @@
 
     function getFilteredSpots() {
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const bounds = map.getBounds();
       return spots.filter(s => {
-        const cityOk = selectedCity === 'Worldwide' || s.city.toLowerCase() === selectedCity.toLowerCase() || s.isLiveOsm;
+        const inView = bounds.contains([s.lat, s.lng]);
         const amOk = selectedAmenity === 'All' || s.amenities.includes(selectedAmenity);
         const qOk = !q || s.name.toLowerCase().includes(q) || s.area.toLowerCase().includes(q) || s.city.toLowerCase().includes(q) || (s.phone && s.phone.includes(q));
-        return cityOk && amOk && qOk;
+        return (inView || !s.isLiveOsm) && amOk && qOk;
       });
     }
 
@@ -711,9 +741,12 @@
       activeSpotId = id;
       const s = spots.find(x => x.id === id);
       if (!s) return;
-      map.flyTo([s.lat, s.lng], 15, { duration: 0.9 });
+      map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 16), { duration: 0.7 });
       renderAll();
-      if (markersById[id]) markersById[id].openPopup();
+      setTimeout(() => {
+        const marker = markersById[id];
+        if (marker) clusterGroup.zoomToShowLayer(marker, () => marker.openPopup());
+      }, 300);
     }
 
     function googleMapsContactUrl(s) {
@@ -723,11 +756,20 @@
     function renderAll() {
       renderPills();
       const filtered = getFilteredSpots();
+      const center = map.getCenter();
+      const refLat = userCoords ? userCoords.lat : center.lat;
+      const refLng = userCoords ? userCoords.lng : center.lng;
+
+      filtered.sort((a, b) =>
+        getDistanceKm(refLat, refLng, a.lat, a.lng) - getDistanceKm(refLat, refLng, b.lat, b.lng)
+      );
+
+      document.getElementById('spotCountLabel').textContent = `${filtered.length} spots loaded`;
+      const visibleList = filtered.slice(0, 60); // Keep sidebar fast
       const listEl = document.getElementById('spotsList');
-      listEl.innerHTML = filtered.length ? filtered.map(s => {
-        const distText = userCoords
-          ? ` • ${getDistanceKm(userCoords.lat, userCoords.lng, s.lat, s.lng).toFixed(1)} km away`
-          : '';
+
+      listEl.innerHTML = visibleList.length ? visibleList.map(s => {
+        const distKm = getDistanceKm(refLat, refLng, s.lat, s.lng).toFixed(1);
         const contactHtml = s.phone
           ? `<a class="phone-link" href="tel:${s.phone.replace(/[^+\d]/g, '')}" onclick="event.stopPropagation()">📞 ${s.phone}</a>`
           : `<a class="maps-link" href="${googleMapsContactUrl(s)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔍 Find Owner Phone on Google Maps</a>`;
@@ -737,27 +779,29 @@
               <div class="spot-title">${s.name}</div>
               <div class="spot-price">${formatRate(s)}</div>
             </div>
-            <div class="spot-meta">${s.area}, ${s.city} • ${s.hours || 'Paid Lot'}${distText}</div>
+            <div class="spot-meta">${s.area}, ${s.city} • ${distKm} km • ${s.hours || 'Parking'}</div>
             <div class="spot-contact">${contactHtml}</div>
-            <div class="spot-tags">${s.amenities.map(a => `<span class="tag ${a === 'Has Phone' ? 'emerald' : ''}">${a}</span>`).join('')}</div>
+            <div class="spot-tags">${s.amenities.map(a => `<span class="tag ${a === 'Has Phone' || a === 'Free Public Lot' ? 'emerald' : ''}">${a}</span>`).join('')}</div>
             <div class="card-actions">
               <button class="btn-primary" onclick="event.stopPropagation(); openBookingModal(${s.id})">Reserve Spot</button>
               ${s.phone ? `<a class="btn-call" href="tel:${s.phone.replace(/[^+\d]/g, '')}" onclick="event.stopPropagation()">📞 Call Owner</a>` : ''}
             </div>
           </div>
         `;
-      }).join('') : '<p style="color:var(--text-muted); padding:1rem;">No parking spots match your filters. Click "Search Paid Spots Here" on the map to load live spots.</p>';
+      }).join('') : '<p style="color:var(--text-muted); padding:1rem;">Zoom in to any city to auto-load live OpenStreetMap parking spots.</p>';
 
-      markersLayer.clearLayers();
+      clusterGroup.clearLayers();
       markersById = {};
+      const markerList = [];
+
       filtered.forEach(s => {
         const icon = L.divIcon({
           className: '',
           html: `<div class="price-marker ${s.phone ? 'has-phone' : ''} ${activeSpotId === s.id ? 'active' : ''}">${s.phone ? '📞 ' : ''}₹${s[rateMode]}</div>`,
-          iconSize: [74, 28],
-          iconAnchor: [37, 14]
+          iconSize: [72, 28],
+          iconAnchor: [36, 14]
         });
-        const marker = L.marker([s.lat, s.lng], { icon }).addTo(markersLayer);
+        const marker = L.marker([s.lat, s.lng], { icon });
         const popupPhone = s.phone
           ? `<div style="margin:4px 0;"><a href="tel:${s.phone.replace(/[^+\d]/g, '')}" style="color:#10b981;font-weight:700;text-decoration:none;">📞 ${s.phone}</a></div>`
           : `<div style="margin:4px 0;"><a href="${googleMapsContactUrl(s)}" target="_blank" rel="noopener" style="color:#2563eb;font-size:12px;">🔍 Look up phone on Google Maps</a></div>`;
@@ -766,96 +810,110 @@
             <strong>${s.name}</strong><br/>
             <span style="font-size:12px;color:#64748b;">${s.area}, ${s.city}</span>
             ${popupPhone}
-            <div style="margin:6px 0;font-weight:700;color:#2563eb;">${formatRate(s)} • ${s.hours || 'Paid Lot'}</div>
+            <div style="margin:6px 0;font-weight:700;color:#2563eb;">${formatRate(s)} • ${s.hours || 'Parking'}</div>
             <button class="btn-primary" style="width:100%;" onclick="openBookingModal(${s.id})">Reserve Spot</button>
           </div>
         `);
         marker.on('click', () => { activeSpotId = s.id; });
         markersById[s.id] = marker;
+        markerList.push(marker);
       });
+
+      clusterGroup.addLayers(markerList);
     }
 
-    // Fetch real PAID parking spots + owner phone numbers anywhere in the world via OpenStreetMap Overpass API
-    async function loadRealPaidSpots(lat, lng, cityLabel = 'Nearby') {
-      showToast(`Loading real paid parking spots & owner contacts near ${cityLabel}...`);
+    // Auto-load ALL OpenStreetMap parking spots in the current visible map bounds
+    async function loadViewportOsmSpots() {
+      const zoom = map.getZoom();
+      if (zoom < 12) {
+        setMapStatus('Zoom in (level 12+) to auto-load live spots in this area');
+        return;
+      }
+
+      if (activeController) activeController.abort();
+      activeController = new AbortController();
+
+      const b = map.getBounds();
+      const bbox = `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`;
+      setMapStatus('Loading live OpenStreetMap parking in view...');
+
       const query = `
         [out:json][timeout:12];
         (
-          node["amenity"="parking"]["fee"="yes"](around:5000,${lat},${lng});
-          way["amenity"="parking"]["fee"="yes"](around:5000,${lat},${lng});
-          node["amenity"="parking"]["phone"](around:5000,${lat},${lng});
-          way["amenity"="parking"]["phone"](around:5000,${lat},${lng});
-          node["amenity"="parking"]["contact:phone"](around:5000,${lat},${lng});
-          way["amenity"="parking"]["contact:phone"](around:5000,${lat},${lng});
+          node["amenity"="parking"](${bbox});
+          way["amenity"="parking"](${bbox});
         );
-        out center 25;
+        out center 150;
       `;
+
       try {
-        const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: query });
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: query,
+          signal: activeController.signal
+        });
         const data = await res.json();
         const seen = new Set();
+
         const liveSpots = (data.elements || []).map((el, i) => {
           const sLat = el.lat || el.center?.lat;
           const sLng = el.lon || el.center?.lon;
-          const name = el.tags?.name || el.tags?.operator || `Paid Parking Lot #${i + 1}`;
-          const key = `${name}-${sLat?.toFixed(4)}-${sLng?.toFixed(4)}`;
-          if (!sLat || !sLng || seen.has(key)) return null;
+          if (!sLat || !sLng) return null;
+          const tags = el.tags || {};
+          const name = tags.name || tags.operator || (tags.fee === 'no' ? `Public Free Parking #${i + 1}` : `Parking Lot #${i + 1}`);
+          const key = `${sLat.toFixed(4)}-${sLng.toFixed(4)}`;
+          if (seen.has(key)) return null;
           seen.add(key);
-          const phone = el.tags?.phone || el.tags?.['contact:phone'] || null;
-          const am = ['Paid Lot'];
+
+          const phone = tags.phone || tags['contact:phone'] || null;
+          const isFree = tags.fee === 'no';
+          const am = [isFree ? 'Free Public Lot' : 'Paid Lot'];
           if (phone) am.push('Has Phone');
-          if (el.tags?.['opening_hours'] === '24/7') am.push('24/7 Access');
-          if (el.tags?.parking === 'multi-storey' || el.tags?.parking === 'underground') am.push('Covered');
+          if (tags.opening_hours === '24/7') am.push('24/7 Access');
+          if (tags.parking === 'multi-storey' || tags.parking === 'underground' || tags.covered === 'yes') am.push('Covered');
+
           return {
-            id: 90000 + i,
+            id: 100000 + el.id,
             name,
-            city: el.tags?.['addr:city'] || cityLabel,
-            area: el.tags?.['addr:street'] || el.tags?.operator || 'Verified OSM Paid Parking',
+            city: tags['addr:city'] || 'Live Map Area',
+            area: tags['addr:street'] || tags.operator || (isFree ? 'Free Public Lot (₹29 Service Fee)' : 'Public / Commercial Parking'),
             phone,
-            operator: el.tags?.operator || 'Local Operator',
-            hours: el.tags?.['opening_hours'] || 'Paid Parking',
+            hours: tags.opening_hours || (isFree ? 'Free Public' : 'Paid / Public'),
             lat: sLat,
             lng: sLng,
-            hourly: 60,
-            daily: 300,
-            monthly: 4500,
+            hourly: isFree ? 29 : 50,
+            daily: isFree ? 99 : 250,
+            monthly: isFree ? 999 : 3500,
             amenities: am,
-            slots: parseInt(el.tags?.capacity, 10) || 12,
+            slots: parseInt(tags.capacity, 10) || 12,
             isLiveOsm: true
           };
         }).filter(Boolean);
 
-        if (liveSpots.length) {
-          spots = [...liveSpots, ...spots.filter(s => !s.isLiveOsm)];
-          if (userCoords) {
-            spots.sort((a, b) =>
-              getDistanceKm(userCoords.lat, userCoords.lng, a.lat, a.lng) -
-              getDistanceKm(userCoords.lat, userCoords.lng, b.lat, b.lng)
-            );
-          }
-          renderAll();
-          const withPhones = liveSpots.filter(x => x.phone).length;
-          showToast(`Loaded ${liveSpots.length} paid spots (${withPhones} with direct phone numbers).`);
-        } else {
-          showToast('No paid parking lots tagged in this 5 km area on OpenStreetMap.');
+        // Keep seed/user-added spots + replace live viewport spots
+        const staticSpots = spots.filter(s => !s.isLiveOsm);
+        spots = [...staticSpots, ...liveSpots];
+        renderAll();
+        setMapStatus(`Showing ${liveSpots.length} live OSM spots in view`);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setMapStatus('Overpass busy — pan slightly to retry');
         }
-      } catch (e) {
-        showToast('Could not reach OpenStreetMap right now. Try again in a moment.');
       }
     }
 
-    function loadPaidSpotsAtMapCenter() {
-      const c = map.getCenter();
-      loadRealPaidSpots(c.lat, c.lng, 'Map Area');
+    function scheduleViewportFetch() {
+      clearTimeout(fetchTimer);
+      fetchTimer = setTimeout(loadViewportOsmSpots, 700);
     }
 
+    map.on('moveend', scheduleViewportFetch);
+
+    // Live GPS + IP Fallback
     function applyUserLocation(lat, lng, label, toastMsg) {
       userCoords = { lat, lng };
-      selectedCity = 'Worldwide';
-      spots.sort((a, b) =>
-        getDistanceKm(lat, lng, a.lat, a.lng) - getDistanceKm(lat, lng, b.lat, b.lng)
-      );
-      map.flyTo([lat, lng], 13, { duration: 1.1 });
+      selectedCity = '';
+      map.flyTo([lat, lng], 14, { duration: 1.0 });
       if (userMarker) map.removeLayer(userMarker);
       const pulseIcon = L.divIcon({
         className: '',
@@ -867,9 +925,7 @@
         .addTo(map)
         .bindPopup(`<strong>${label}</strong>`)
         .openPopup();
-      renderAll();
       showToast(toastMsg);
-      loadRealPaidSpots(lat, lng, label);
     }
 
     async function fallbackIpLocation() {
@@ -879,16 +935,11 @@
         const lat = parseFloat(data.latitude);
         const lng = parseFloat(data.longitude);
         if (!isNaN(lat) && !isNaN(lng)) {
-          applyUserLocation(
-            lat,
-            lng,
-            data.city || 'Your Area',
-            `Centered near ${data.city || 'your area'} via IP.`
-          );
+          applyUserLocation(lat, lng, data.city || 'Your Area', `Centered near ${data.city || 'your area'} via IP.`);
           return;
         }
       } catch (e) {}
-      showToast('Could not detect location. Please allow location access in your browser.');
+      showToast('Could not detect location. Please allow location access.');
     }
 
     function locateUser() {
@@ -1038,7 +1089,6 @@
         slots: 2
       };
       spots.unshift(newSpot);
-      selectedCity = 'Worldwide';
       closeModal('listSpaceModal');
       renderAll();
       focusSpot(newSpot.id);
@@ -1053,6 +1103,7 @@
     applyTheme(localStorage.getItem('parkAssistTheme') || 'light');
     saveBookings(getBookings());
     renderAll();
+    loadViewportOsmSpots();
   </script>
 </body>
 </html>
