@@ -180,9 +180,11 @@
       box-shadow: var(--shadow);
     }
     .spot-card:hover, .spot-card.active { border-color: var(--blue); transform: translateY(-1px); }
+    .spot-card.free-public { border-left: 4px solid var(--emerald); }
     .spot-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
     .spot-title { font-weight: 700; font-size: 0.96rem; }
     .spot-price { font-weight: 800; color: var(--blue); font-size: 1.05rem; white-space: nowrap; }
+    .spot-price.free-fee { color: var(--emerald); }
     .spot-meta { font-size: 0.8rem; color: var(--text-muted); margin: 0.25rem 0 0.5rem; }
     .spot-tags { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.65rem; }
     .tag {
@@ -192,6 +194,12 @@
       background: var(--surface-alt);
       color: var(--text-muted);
       border: 1px solid var(--border);
+    }
+    .tag.emerald {
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--emerald);
+      border-color: rgba(16, 185, 129, 0.3);
+      font-weight: 600;
     }
     .btn-primary {
       background: var(--blue);
@@ -234,11 +242,17 @@
       box-shadow: var(--shadow);
     }
     #map { width: 100%; height: 100%; }
-    .near-me-btn {
+    .map-floating-controls {
       position: absolute;
       bottom: 24px;
       right: 16px;
       z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      align-items: flex-end;
+    }
+    .map-fab {
       background: var(--card-bg);
       color: var(--text-main);
       border: 1px solid var(--border);
@@ -252,7 +266,8 @@
       align-items: center;
       gap: 0.4rem;
     }
-    .near-me-btn:hover { border-color: var(--blue); color: var(--blue); }
+    .map-fab:hover { border-color: var(--blue); color: var(--blue); }
+    .map-fab.emerald-fab:hover { border-color: var(--emerald); color: var(--emerald); }
     .price-marker {
       background: var(--card-bg);
       color: var(--text-main);
@@ -265,10 +280,18 @@
       box-shadow: 0 3px 10px rgba(0,0,0,0.25);
       text-align: center;
     }
+    .price-marker.free-public {
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
     .price-marker.active {
       background: var(--blue);
       color: #fff;
       transform: scale(1.1);
+    }
+    .price-marker.free-public.active {
+      background: var(--emerald);
+      color: #fff;
     }
     .user-location-dot {
       width: 18px;
@@ -413,7 +436,10 @@
 
     <section class="map-panel">
       <div id="map"></div>
-      <button class="near-me-btn" onclick="locateUser()">📍 Near Me</button>
+      <div class="map-floating-controls">
+        <button class="map-fab emerald-fab" onclick="loadFreeSpotsAtMapCenter()">🆓 Load Free Spots Here</button>
+        <button class="map-fab" onclick="locateUser()">📍 Near Me</button>
+      </div>
     </section>
   </main>
 
@@ -438,6 +464,7 @@
       <div style="font-weight:700; font-size:1rem; margin-top:0.5rem;">
         Total: <span id="bookTotal" style="color:var(--blue);">₹0</span>
       </div>
+      <p id="bookFeeNote" style="font-size:0.76rem; color:var(--emerald); margin-top:0.3rem; display:none;"></p>
       <div class="modal-actions">
         <button class="btn-secondary" onclick="closeModal('bookingModal')">Cancel</button>
         <button class="btn-primary" onclick="confirmBooking()">Confirm & Get QR Pass</button>
@@ -503,7 +530,7 @@
       { name: 'Surat', coords: [21.1418, 72.7709], zoom: 13 }
     ];
 
-    const AMENITIES = ['All', 'EV Charging', 'Covered', '24/7 Access', 'P2P Driveway', 'Valet'];
+    const AMENITIES = ['All', 'Free Public Lot', 'EV Charging', 'Covered', '24/7 Access', 'P2P Driveway', 'Valet'];
 
     let spots = [
       { id: 1, name: 'BKC Corporate Plaza Parking', city: 'Mumbai', area: 'Bandra Kurla Complex (BKC)', lat: 19.0653, lng: 72.8682, hourly: 80, daily: 450, monthly: 6500, amenities: ['Covered', 'EV Charging', '24/7 Access', 'Valet'], slots: 18 },
@@ -607,7 +634,7 @@
     function getFilteredSpots() {
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
       return spots.filter(s => {
-        const cityOk = selectedCity === 'All India' || s.city === selectedCity;
+        const cityOk = selectedCity === 'All India' || s.city === selectedCity || s.isFreePublic;
         const amOk = selectedAmenity === 'All' || s.amenities.includes(selectedAmenity);
         const qOk = !q || s.name.toLowerCase().includes(q) || s.area.toLowerCase().includes(q) || s.city.toLowerCase().includes(q);
         return cityOk && amOk && qOk;
@@ -646,14 +673,14 @@
           ? ` • ${getDistanceKm(userCoords.lat, userCoords.lng, s.lat, s.lng).toFixed(1)} km away`
           : '';
         return `
-          <div class="spot-card ${activeSpotId === s.id ? 'active' : ''}" onclick="focusSpot(${s.id})">
+          <div class="spot-card ${s.isFreePublic ? 'free-public' : ''} ${activeSpotId === s.id ? 'active' : ''}" onclick="focusSpot(${s.id})">
             <div class="spot-top">
               <div class="spot-title">${s.name}</div>
-              <div class="spot-price">${formatRate(s)}</div>
+              <div class="spot-price ${s.isFreePublic ? 'free-fee' : ''}">${formatRate(s)}</div>
             </div>
             <div class="spot-meta">${s.area}, ${s.city} • ${s.slots} spots free${distText}</div>
-            <div class="spot-tags">${s.amenities.map(a => `<span class="tag">${a}</span>`).join('')}</div>
-            <button class="btn-primary" onclick="event.stopPropagation(); openBookingModal(${s.id})">Reserve Spot</button>
+            <div class="spot-tags">${s.amenities.map(a => `<span class="tag ${a === 'Free Public Lot' ? 'emerald' : ''}">${a}</span>`).join('')}</div>
+            <button class="btn-primary" onclick="event.stopPropagation(); openBookingModal(${s.id})">${s.isFreePublic ? 'Book Concierge / Guidance (₹29)' : 'Reserve Spot'}</button>
           </div>
         `;
       }).join('') : '<p style="color:var(--text-muted); padding:1rem;">No parking spots match your filters.</p>';
@@ -663,22 +690,77 @@
       filtered.forEach(s => {
         const icon = L.divIcon({
           className: '',
-          html: `<div class="price-marker ${activeSpotId === s.id ? 'active' : ''}">₹${s[rateMode]}</div>`,
+          html: `<div class="price-marker ${s.isFreePublic ? 'free-public' : ''} ${activeSpotId === s.id ? 'active' : ''}">₹${s[rateMode]}</div>`,
           iconSize: [64, 28],
           iconAnchor: [32, 14]
         });
         const marker = L.marker([s.lat, s.lng], { icon }).addTo(markersLayer);
         marker.bindPopup(`
-          <div style="min-width:190px;">
+          <div style="min-width:195px;">
             <strong>${s.name}</strong><br/>
             <span style="font-size:12px;color:#64748b;">${s.area}, ${s.city}</span><br/>
-            <div style="margin:6px 0;font-weight:700;color:#2563eb;">${formatRate(s)} • ${s.slots} free</div>
+            <div style="margin:6px 0;font-weight:700;color:${s.isFreePublic ? '#10b981' : '#2563eb'};">${formatRate(s)} • ${s.slots} free</div>
             <button class="btn-primary" style="width:100%;" onclick="openBookingModal(${s.id})">Reserve</button>
           </div>
         `);
         marker.on('click', () => { activeSpotId = s.id; });
         markersById[s.id] = marker;
       });
+    }
+
+    // Load real free public parking spots from OpenStreetMap Overpass API
+    async function loadRealFreeSpots(lat, lng) {
+      showToast('Fetching real free public parking spots nearby...');
+      const query = `
+        [out:json][timeout:10];
+        (
+          node["amenity"="parking"]["fee"="no"](around:5000,${lat},${lng});
+          way["amenity"="parking"]["fee"="no"](around:5000,${lat},${lng});
+        );
+        out center 15;
+      `;
+      try {
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: query
+        });
+        const data = await res.json();
+        const realSpots = (data.elements || []).map((el, i) => ({
+          id: 9000 + i,
+          name: el.tags?.name || `Public Free Parking Bay #${i + 1}`,
+          city: 'OpenStreetMap Live',
+          area: 'Free Public Lot (₹29 Convenience Fee)',
+          lat: el.lat || el.center?.lat,
+          lng: el.lon || el.center?.lon,
+          hourly: 29,
+          daily: 99,
+          monthly: 999,
+          amenities: ['Free Public Lot', '24/7 Access'],
+          slots: 5,
+          isFreePublic: true
+        })).filter(s => s.lat && s.lng);
+
+        if (realSpots.length) {
+          spots = [...realSpots, ...spots.filter(s => !s.isFreePublic)];
+          if (userCoords) {
+            spots.sort((a, b) =>
+              getDistanceKm(userCoords.lat, userCoords.lng, a.lat, a.lng) -
+              getDistanceKm(userCoords.lat, userCoords.lng, b.lat, b.lng)
+            );
+          }
+          renderAll();
+          showToast(`Loaded ${realSpots.length} real free parking spots (₹29 service fee)!`);
+        } else {
+          showToast('No mapped free public lots found within 5 km on OpenStreetMap.');
+        }
+      } catch (e) {
+        showToast('Could not load OpenStreetMap parking data right now.');
+      }
+    }
+
+    function loadFreeSpotsAtMapCenter() {
+      const c = map.getCenter();
+      loadRealFreeSpots(c.lat, c.lng);
     }
 
     function applyUserLocation(lat, lng, label, toastMsg) {
@@ -701,6 +783,7 @@
         .openPopup();
       renderAll();
       showToast(toastMsg);
+      loadRealFreeSpots(lat, lng);
     }
 
     async function fallbackIpLocation() {
@@ -770,7 +853,14 @@
       document.getElementById('bookSpotInfo').textContent = `${bookingSpot.name} (${bookingSpot.area}, ${bookingSpot.city})`;
       const unitLabel = rateMode === 'hourly' ? 'Hours' : rateMode === 'daily' ? 'Days' : 'Months';
       document.getElementById('bookDurationLabel').textContent = `Duration (${unitLabel})`;
-      document.getElementById('bookDuration').value = 2;
+      document.getElementById('bookDuration').value = bookingSpot.isFreePublic ? 1 : 2;
+      const feeNote = document.getElementById('bookFeeNote');
+      if (bookingSpot.isFreePublic) {
+        feeNote.style.display = 'block';
+        feeNote.textContent = 'Includes Park Assist live guidance & concierge service fee for this free public lot.';
+      } else {
+        feeNote.style.display = 'none';
+      }
       updateBookTotal();
       document.getElementById('bookingModal').classList.add('open');
     }
