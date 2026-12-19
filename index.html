@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Park Assist – Smart Parking Finder & Reservations</title>
+  <title>Park Assist — Smart Parking Finder & Reservations</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root {
       --bg-dark: #0b1220;
-      --bg-surface: #111a2e;
       --bg-light: #f8fafc;
       --card-bg: #ffffff;
       --surface-alt: #f1f5f9;
@@ -17,15 +18,11 @@
       --blue: #2563eb;
       --blue-hover: #1d4ed8;
       --emerald: #10b981;
-      --emerald-dark: #059669;
       --amber: #f59e0b;
       --red: #ef4444;
-      --map-bg: #e2e8f0;
-      --map-road: #cbd5e1;
       --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
       --radius: 14px;
     }
-
     [data-theme="dark"] {
       --bg-light: #0b1220;
       --card-bg: #111a2e;
@@ -33,11 +30,11 @@
       --text-main: #f1f5f9;
       --text-muted: #94a3b8;
       --border: #1e293b;
-      --map-bg: #0f172a;
-      --map-road: #1e293b;
       --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.45);
     }
-
+    [data-theme="dark"] .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
@@ -46,44 +43,39 @@
       line-height: 1.5;
       transition: background 0.25s, color 0.25s;
     }
-
     header {
       background: var(--bg-dark);
       color: #fff;
-      padding: 0.9rem 1.5rem;
+      padding: 0.85rem 1.5rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      flex-wrap: wrap;
       gap: 1rem;
-      border-bottom: 1px solid rgba(255,255,255,0.08);
+      flex-wrap: wrap;
+      border-bottom: 1px solid #1e293b;
       position: sticky;
       top: 0;
-      z-index: 50;
+      z-index: 1100;
     }
-    .brand { display: flex; align-items: center; gap: 0.65rem; font-weight: 700; font-size: 1.2rem; }
-    .brand-icon {
-      width: 34px; height: 34px; border-radius: 10px;
-      background: linear-gradient(135deg, var(--blue), var(--emerald));
-      display: grid; place-items: center; font-weight: 800; color: #fff;
-    }
-    .nav-actions { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
-    .nav-btn {
+    .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 700; font-size: 1.15rem; }
+    .nav-tabs { display: flex; gap: 0.5rem; }
+    .nav-btn, .hdr-btn {
       background: rgba(255,255,255,0.08);
       color: #e2e8f0;
       border: 1px solid rgba(255,255,255,0.12);
-      padding: 0.48rem 0.9rem;
+      padding: 0.45rem 0.9rem;
       border-radius: 999px;
-      font-size: 0.88rem;
-      font-weight: 600;
       cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
       display: inline-flex;
       align-items: center;
       gap: 0.4rem;
       transition: all 0.2s;
     }
-    .nav-btn:hover { background: rgba(255,255,255,0.16); color: #fff; }
     .nav-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .hdr-btn.active-car { background: var(--amber); border-color: var(--amber); color: #0f172a; font-weight: 600; }
+    .hdr-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .badge {
       background: var(--emerald);
       color: #fff;
@@ -91,117 +83,124 @@
       font-weight: 700;
       padding: 0.1rem 0.45rem;
       border-radius: 999px;
-      min-width: 20px;
-      text-align: center;
     }
-
-    .search-section {
-      background: var(--card-bg);
-      border-bottom: 1px solid var(--border);
-      padding: 1.15rem 1.5rem;
-    }
-    .search-container {
-      max-width: 1280px;
+    .app-layout {
+      display: grid;
+      grid-template-columns: 430px 1fr;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+      max-width: 1520px;
       margin: 0 auto;
+    }
+    @media (max-width: 960px) {
+      .app-layout { grid-template-columns: 1fr; }
+      .map-panel { height: 420px !important; order: -1; }
+    }
+    .sidebar {
       display: flex;
       flex-direction: column;
-      gap: 0.9rem;
+      gap: 0.85rem;
+      max-height: calc(100vh - 95px);
     }
-    .search-row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
-    .search-input-wrap { flex: 1; min-width: 240px; position: relative; }
+    .controls-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.9rem;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
     .search-input {
       width: 100%;
-      padding: 0.75rem 1rem 0.75rem 2.5rem;
+      padding: 0.6rem 0.85rem;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--bg-light);
+      background: var(--surface-alt);
       color: var(--text-main);
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       outline: none;
     }
     .search-input:focus { border-color: var(--blue); }
-    .search-icon { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
-
+    .pill-row {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+    .pill {
+      padding: 0.32rem 0.7rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pill.active {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+    }
     .rate-tabs {
-      display: inline-flex;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       background: var(--surface-alt);
       padding: 0.25rem;
-      border-radius: 12px;
-      border: 1px solid var(--border);
+      border-radius: 10px;
+      gap: 0.25rem;
     }
     .rate-tab {
       border: none;
       background: transparent;
       color: var(--text-muted);
-      padding: 0.45rem 0.9rem;
-      border-radius: 9px;
-      font-size: 0.85rem;
+      padding: 0.38rem;
+      border-radius: 8px;
+      font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
     }
-    .rate-tab.active { background: var(--blue); color: #fff; }
-
-    .filter-pills { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    .pill {
-      background: var(--surface-alt);
-      color: var(--text-main);
-      border: 1px solid var(--border);
-      padding: 0.38rem 0.85rem;
-      border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s;
+    .rate-tab.active { background: var(--card-bg); color: var(--text-main); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .spots-list {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      padding-right: 0.2rem;
     }
-    .pill.active { background: var(--blue); color: #fff; border-color: var(--blue); }
-
-    .main-split {
-      max-width: 1280px;
-      margin: 1.25rem auto;
-      padding: 0 1.5rem;
-      display: grid;
-      grid-template-columns: 1.05fr 1fr;
-      gap: 1.25rem;
-      align-items: start;
-    }
-    @media (max-width: 900px) { .main-split { grid-template-columns: 1fr; } }
-
-    .spots-list { display: flex; flex-direction: column; gap: 0.9rem; }
     .spot-card {
       background: var(--card-bg);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 1rem 1.15rem;
-      box-shadow: var(--shadow);
+      padding: 0.9rem;
       cursor: pointer;
-      transition: border-color 0.2s, transform 0.15s;
+      transition: transform 0.15s, border-color 0.15s;
+      box-shadow: var(--shadow);
     }
     .spot-card:hover, .spot-card.active { border-color: var(--blue); transform: translateY(-1px); }
-    .spot-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
-    .spot-title { font-size: 1.05rem; font-weight: 700; }
-    .spot-addr { font-size: 0.84rem; color: var(--text-muted); margin-top: 0.15rem; }
-    .spot-price { font-size: 1.15rem; font-weight: 800; color: var(--blue); white-space: nowrap; }
-    .spot-meta { display: flex; gap: 0.75rem; font-size: 0.82rem; color: var(--text-muted); margin: 0.6rem 0; flex-wrap: wrap; }
-    .spot-tags { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+    .spot-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+    .spot-title { font-weight: 700; font-size: 0.96rem; }
+    .spot-price { font-weight: 800; color: var(--blue); font-size: 1.05rem; white-space: nowrap; }
+    .spot-meta { font-size: 0.8rem; color: var(--text-muted); margin: 0.25rem 0 0.5rem; }
+    .spot-tags { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.65rem; }
     .tag {
+      font-size: 0.7rem;
+      padding: 0.18rem 0.5rem;
+      border-radius: 6px;
       background: var(--surface-alt);
       color: var(--text-muted);
-      padding: 0.2rem 0.55rem;
-      border-radius: 6px;
-      font-size: 0.75rem;
-      font-weight: 600;
+      border: 1px solid var(--border);
     }
-    .spot-actions { display: flex; justify-content: space-between; align-items: center; }
-    .spots-left { font-size: 0.8rem; font-weight: 600; color: var(--emerald); }
-
     .btn-primary {
       background: var(--blue);
       color: #fff;
       border: none;
-      padding: 0.55rem 1rem;
-      border-radius: 10px;
+      padding: 0.5rem 0.95rem;
+      border-radius: 9px;
       font-weight: 600;
-      font-size: 0.88rem;
+      font-size: 0.85rem;
       cursor: pointer;
     }
     .btn-primary:hover { background: var(--blue-hover); }
@@ -209,667 +208,635 @@
       background: var(--surface-alt);
       color: var(--text-main);
       border: 1px solid var(--border);
-      padding: 0.5rem 0.9rem;
-      border-radius: 10px;
+      padding: 0.45rem 0.85rem;
+      border-radius: 9px;
       font-weight: 600;
-      font-size: 0.85rem;
+      font-size: 0.82rem;
       cursor: pointer;
     }
     .btn-danger {
       background: rgba(239, 68, 68, 0.12);
       color: var(--red);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      padding: 0.5rem 0.9rem;
-      border-radius: 10px;
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      padding: 0.45rem 0.85rem;
+      border-radius: 9px;
       font-weight: 600;
-      font-size: 0.85rem;
+      font-size: 0.82rem;
       cursor: pointer;
     }
-
     .map-panel {
-      background: var(--map-bg);
-      border: 1px solid var(--border);
+      position: relative;
+      height: calc(100vh - 95px);
+      min-height: 520px;
       border-radius: var(--radius);
-      height: 560px;
-      position: sticky;
-      top: 84px;
       overflow: hidden;
+      border: 1px solid var(--border);
       box-shadow: var(--shadow);
-      background-image:
-        linear-gradient(to right, var(--map-road) 2px, transparent 2px),
-        linear-gradient(to bottom, var(--map-road) 2px, transparent 2px);
-      background-size: 70px 70px;
     }
-    .map-pin {
+    #map { width: 100%; height: 100%; }
+    .near-me-btn {
       position: absolute;
-      transform: translate(-50%, -50%);
+      bottom: 24px;
+      right: 16px;
+      z-index: 1000;
+      background: var(--card-bg);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 0.6rem 1rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .near-me-btn:hover { border-color: var(--blue); color: var(--blue); }
+    .price-marker {
       background: var(--card-bg);
       color: var(--text-main);
       border: 2px solid var(--blue);
-      padding: 0.3rem 0.6rem;
       border-radius: 999px;
-      font-weight: 700;
-      font-size: 0.8rem;
-      cursor: pointer;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-      transition: all 0.15s;
+      padding: 3px 8px;
+      font-weight: 800;
+      font-size: 12px;
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+      text-align: center;
     }
-    .map-pin.active, .map-pin:hover { background: var(--blue); color: #fff; transform: translate(-50%, -50%) scale(1.1); z-index: 5; }
-    .car-pin {
-      position: absolute;
-      left: 48%;
-      top: 52%;
-      transform: translate(-50%, -50%);
-      background: var(--emerald);
+    .price-marker.active {
+      background: var(--blue);
       color: #fff;
-      padding: 0.38rem 0.75rem;
+      transform: scale(1.1);
+    }
+    .user-location-dot {
+      width: 18px;
+      height: 18px;
+      background: #2563eb;
+      border: 3px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 0 0 rgba(37, 99, 235, 0.5);
+      animation: pulse-ring 1.8s infinite;
+    }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.65); }
+      70% { box-shadow: 0 0 0 16px rgba(37, 99, 235, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+    }
+    .car-marker {
+      background: var(--amber);
+      color: #0f172a;
+      border: 2px solid #fff;
       border-radius: 999px;
-      font-size: 0.8rem;
+      padding: 3px 8px;
       font-weight: 700;
-      box-shadow: 0 6px 16px rgba(16,185,129,0.4);
-      display: none;
-      z-index: 8;
+      font-size: 12px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+      white-space: nowrap;
     }
-    .car-pin.visible { display: block; }
-    .map-popup {
-      position: absolute;
-      bottom: 1rem;
-      left: 1rem;
-      right: 1rem;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0.9rem 1rem;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.25);
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      z-index: 10;
-    }
-    .map-popup.visible { display: flex; }
-
-    /* My Bookings View */
-    .my-bookings-view {
-      max-width: 960px;
+    .bookings-container {
+      max-width: 900px;
       margin: 1.5rem auto;
-      padding: 0 1.5rem;
+      padding: 0 1.25rem;
       display: none;
     }
-    .my-bookings-view.active { display: block; }
-    .bookings-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1.25rem;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-    }
-    .bookings-grid { display: flex; flex-direction: column; gap: 1rem; }
+    .bookings-container.active { display: block; }
     .booking-card {
       background: var(--card-bg);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 1.15rem;
-      box-shadow: var(--shadow);
+      padding: 1rem 1.2rem;
+      margin-bottom: 0.85rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
       gap: 1rem;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow);
     }
-    .empty-state {
-      background: var(--card-bg);
-      border: 1px dashed var(--border);
-      border-radius: var(--radius);
-      padding: 2.5rem 1.5rem;
-      text-align: center;
-      color: var(--text-muted);
-    }
-
-    /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(11, 18, 32, 0.72);
-      backdrop-filter: blur(4px);
+      background: rgba(15, 23, 42, 0.65);
       display: none;
       align-items: center;
       justify-content: center;
+      z-index: 2000;
       padding: 1rem;
-      z-index: 100;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
       background: var(--card-bg);
       color: var(--text-main);
       border: 1px solid var(--border);
+      border-radius: var(--radius);
+      max-width: 440px;
       width: 100%;
-      max-width: 480px;
-      border-radius: 18px;
-      padding: 1.5rem;
-      box-shadow: 0 24px 50px rgba(0,0,0,0.35);
-      max-height: 92vh;
-      overflow-y: auto;
+      padding: 1.25rem;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.3);
     }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-    .close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 1.3rem; cursor: pointer; }
-    .form-group { margin-bottom: 0.9rem; }
-    .form-label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem; color: var(--text-muted); }
-    .form-control {
+    .modal h3 { margin-bottom: 0.75rem; font-size: 1.1rem; }
+    .form-group { margin-bottom: 0.75rem; }
+    .form-group label { display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.25rem; }
+    .form-group input, .form-group select {
       width: 100%;
-      padding: 0.65rem 0.8rem;
-      border-radius: 10px;
+      padding: 0.55rem 0.75rem;
+      border-radius: 8px;
       border: 1px solid var(--border);
-      background: var(--bg-light);
+      background: var(--surface-alt);
       color: var(--text-main);
-      font-size: 0.92rem;
+      font-size: 0.9rem;
     }
-    .qr-screen { display: none; text-align: center; }
-    .qr-screen.active { display: block; }
-    .qr-canvas {
+    .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+    .qr-box {
+      width: 150px;
+      height: 150px;
+      margin: 0.85rem auto;
       background: #fff;
       padding: 10px;
-      border-radius: 12px;
-      margin: 1rem auto;
-      display: block;
-      border: 1px solid var(--border);
-    }
-    .toast {
-      position: fixed;
-      bottom: 1.5rem;
-      right: 1.5rem;
-      background: var(--bg-dark);
-      color: #fff;
-      padding: 0.75rem 1.15rem;
       border-radius: 10px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.25s;
-      z-index: 200;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 3px;
+      border: 1px solid #cbd5e1;
     }
-    .toast.show { opacity: 1; }
+    .qr-cell { background: #0f172a; border-radius: 1px; }
+    .qr-cell.w { background: #fff; }
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      padding: 0.65rem 1.2rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      z-index: 3000;
+      display: none;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand">
-      <div class="brand-icon">P</div>
-      <span>Park Assist</span>
-    </div>
-    <nav class="nav-actions">
-      <button class="nav-btn active" id="findParkingBtn" onclick="resetView()">Find Parking</button>
-      <button class="nav-btn" id="myBookingsBtn" onclick="showMyBookings()">
+    <div class="brand">🅿️ Park Assist</div>
+    <div class="nav-tabs">
+      <button class="nav-btn active" id="tabFind" onclick="switchTab('find')">Find Parking</button>
+      <button class="nav-btn" id="tabBookings" onclick="switchTab('bookings')">
         My Bookings <span class="badge" id="bookingsBadge">0</span>
       </button>
-      <button class="nav-btn" onclick="openHostModal()">+ List Your Space</button>
-      <button class="nav-btn" id="findCarBtn" onclick="toggleFindMyCar()">📍 Find My Car</button>
-      <button class="nav-btn" id="themeToggleBtn" onclick="toggleTheme()">🌙 Dark</button>
-    </nav>
+    </div>
+    <div class="hdr-actions">
+      <button class="hdr-btn" id="findCarBtn" onclick="toggleFindCar()">🚗 Find My Car</button>
+      <button class="hdr-btn" onclick="openListSpaceModal()">+ List Your Space</button>
+      <button class="hdr-btn" id="themeToggle" onclick="toggleTheme()">🌙 Dark</button>
+    </div>
   </header>
 
-  <section class="search-section" id="searchSection">
-    <div class="search-container">
-      <div class="search-row">
-        <div class="search-input-wrap">
-          <span class="search-icon">🔍</span>
-          <input id="searchInput" class="search-input" type="text" placeholder="Search by address, landmark, or garage..." oninput="render()" />
-        </div>
+  <main id="findView" class="app-layout">
+    <aside class="sidebar">
+      <div class="controls-card">
+        <input id="searchInput" class="search-input" type="text" placeholder="Search area, landmark, or city (e.g. BKC, Bandra, Pune)..." oninput="renderAll()" />
+        <div class="pill-row" id="cityPills"></div>
         <div class="rate-tabs">
-          <button class="rate-tab active" data-rate="hourly" onclick="setRate('hourly', this)">Hourly</button>
-          <button class="rate-tab" data-rate="daily" onclick="setRate('daily', this)">Daily</button>
-          <button class="rate-tab" data-rate="monthly" onclick="setRate('monthly', this)">Monthly</button>
+          <button class="rate-tab active" data-rate="hourly" onclick="setRateMode('hourly')">Hourly (₹)</button>
+          <button class="rate-tab" data-rate="daily" onclick="setRateMode('daily')">Daily (₹)</button>
+          <button class="rate-tab" data-rate="monthly" onclick="setRateMode('monthly')">Monthly (₹)</button>
         </div>
+        <div class="pill-row" id="amenityPills"></div>
       </div>
-      <div class="filter-pills">
-        <button class="pill active" onclick="setAmenity('All', this)">All</button>
-        <button class="pill" onclick="setAmenity('EV Charging', this)">EV Charging</button>
-        <button class="pill" onclick="setAmenity('Covered', this)">Covered</button>
-        <button class="pill" onclick="setAmenity('24/7 Access', this)">24/7 Access</button>
-        <button class="pill" onclick="setAmenity('P2P Driveway', this)">P2P Driveway</button>
-        <button class="pill" onclick="setAmenity('Valet', this)">Valet</button>
-      </div>
-    </div>
-  </section>
+      <div class="spots-list" id="spotsList"></div>
+    </aside>
 
-  <main class="main-split" id="findParkingView">
-    <section class="spots-list" id="spotsList"></section>
-    <section class="map-panel" id="mapPanel">
-      <div id="mapPins"></div>
-      <div class="car-pin" id="carPin">🚗 Your Car</div>
-      <div class="map-popup" id="mapPopup">
-        <div>
-          <strong id="popupTitle"></strong>
-          <div style="font-size:0.82rem;color:var(--text-muted);" id="popupAddr"></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:0.75rem;">
-          <strong style="color:var(--blue);" id="popupPrice"></strong>
-          <button class="btn-primary" id="popupBookBtn">Book</button>
-        </div>
-      </div>
+    <section class="map-panel">
+      <div id="map"></div>
+      <button class="near-me-btn" onclick="locateUser()">📍 Near Me</button>
     </section>
   </main>
 
-  <section class="my-bookings-view" id="myBookingsView">
-    <div class="bookings-header">
-      <h2>My Bookings</h2>
-      <button class="btn-secondary" onclick="resetView()">← Back to Find Parking</button>
-    </div>
-    <div class="bookings-grid" id="myBookingsList"></div>
+  <section id="bookingsView" class="bookings-container">
+    <h2 style="margin-bottom: 1rem;">My Bookings</h2>
+    <div id="bookingsList"></div>
   </section>
 
   <!-- Booking Modal -->
   <div class="modal-backdrop" id="bookingModal">
     <div class="modal">
-      <div class="modal-header">
-        <h3 id="bookingModalTitle">Reserve Spot</h3>
-        <button class="close-btn" onclick="closeModal('bookingModal')">✕</button>
+      <h3>Reserve Parking Spot</h3>
+      <p id="bookSpotInfo" style="font-size:0.88rem; color:var(--text-muted); margin-bottom:0.85rem;"></p>
+      <div class="form-group">
+        <label>Vehicle Number</label>
+        <input type="text" id="bookVehicle" value="MH 01 AB 1234" />
       </div>
-      <p id="bookingSpotAddress" style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem;"></p>
-      <div id="bookingFormArea">
-        <div class="form-group">
-          <label class="form-label">License Plate</label>
-          <input id="licensePlate" class="form-control" type="text" placeholder="e.g. ABC-1234" />
-        </div>
-        <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
-          <div>
-            <label class="form-label">Rate Type</label>
-            <select id="durationUnit" class="form-control" onchange="updateBookingTotal()">
-              <option value="hourly">Hourly</option>
-              <option value="daily">Daily</option>
-              <option value="monthly">Monthly</option>
-            </select>
-          </div>
-          <div>
-            <label class="form-label">Duration</label>
-            <input id="durationQty" class="form-control" type="number" min="1" value="2" oninput="updateBookingTotal()" />
-          </div>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin:1rem 0;font-weight:700;">
-          <span>Total</span>
-          <span id="bookingTotal" style="font-size:1.2rem;color:var(--blue);">$0</span>
-        </div>
-        <button class="btn-primary" style="width:100%;" onclick="confirmBooking()">Confirm & Get QR Pass</button>
+      <div class="form-group">
+        <label id="bookDurationLabel">Duration (Hours)</label>
+        <input type="number" id="bookDuration" min="1" value="2" oninput="updateBookTotal()" />
       </div>
-      <div class="qr-screen" id="qrScreen">
-        <span style="display:inline-block;background:rgba(16,185,129,0.15);color:var(--emerald);padding:0.25rem 0.75rem;border-radius:999px;font-size:0.8rem;font-weight:700;">Confirmed Digital Pass</span>
-        <h3 id="passCodeText" style="margin-top:0.6rem;"></h3>
-        <canvas id="qrCanvas" class="qr-canvas" width="160" height="160"></canvas>
-        <p id="qrPassDetails" style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem;"></p>
-        <button class="btn-primary" style="width:100%;" onclick="closeModal('bookingModal')">Done</button>
+      <div style="font-weight:700; font-size:1rem; margin-top:0.5rem;">
+        Total: <span id="bookTotal" style="color:var(--blue);">₹0</span>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal('bookingModal')">Cancel</button>
+        <button class="btn-primary" onclick="confirmBooking()">Confirm & Get QR Pass</button>
       </div>
     </div>
   </div>
 
-  <!-- Host Modal -->
-  <div class="modal-backdrop" id="hostModal">
+  <!-- QR Pass Modal -->
+  <div class="modal-backdrop" id="qrModal">
+    <div class="modal" style="text-align:center;">
+      <h3>🎟️ Digital QR Parking Pass</h3>
+      <p id="qrSpotName" style="font-weight:700;"></p>
+      <p id="qrDetails" style="font-size:0.82rem; color:var(--text-muted);"></p>
+      <div class="qr-box" id="qrGrid"></div>
+      <p id="qrCodeId" style="font-family:monospace; font-size:0.85rem; font-weight:700;"></p>
+      <div class="modal-actions" style="justify-content:center;">
+        <button class="btn-primary" onclick="closeModal('qrModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- List Space Modal -->
+  <div class="modal-backdrop" id="listSpaceModal">
     <div class="modal">
-      <div class="modal-header">
-        <h3>List Your Parking Space</h3>
-        <button class="close-btn" onclick="closeModal('hostModal')">✕</button>
+      <h3>List Your Parking Space</h3>
+      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.75rem;">Space will be pinned at the current map center.</p>
+      <div class="form-group">
+        <label>Space Name</label>
+        <input type="text" id="newSpotName" placeholder="e.g. Bandra West Private Driveway" />
       </div>
       <div class="form-group">
-        <label class="form-label">Space Name</label>
-        <input id="hostName" class="form-control" type="text" placeholder="e.g. Sunny P2P Driveway" />
+        <label>City</label>
+        <select id="newSpotCity">
+          <option>Mumbai</option>
+          <option>Delhi NCR</option>
+          <option>Bengaluru</option>
+          <option>Hyderabad</option>
+          <option>Pune</option>
+          <option>Surat</option>
+        </select>
       </div>
       <div class="form-group">
-        <label class="form-label">Address</label>
-        <input id="hostAddress" class="form-control" type="text" placeholder="e.g. 420 Oak St" />
+        <label>Hourly Rate (₹)</label>
+        <input type="number" id="newSpotHourly" value="60" min="10" />
       </div>
-      <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
-        <div>
-          <label class="form-label">Hourly Rate ($)</label>
-          <input id="hostRate" class="form-control" type="number" min="1" value="6" />
-        </div>
-        <div>
-          <label class="form-label">Spots Available</label>
-          <input id="hostSpots" class="form-control" type="number" min="1" value="2" />
-        </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal('listSpaceModal')">Cancel</button>
+        <button class="btn-primary" onclick="submitNewSpace()">Add Space</button>
       </div>
-      <div class="form-group">
-        <label class="form-label">Amenities</label>
-        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;font-size:0.85rem;">
-          <label><input type="checkbox" class="host-amenity" value="P2P Driveway" checked /> P2P Driveway</label>
-          <label><input type="checkbox" class="host-amenity" value="EV Charging" /> EV Charging</label>
-          <label><input type="checkbox" class="host-amenity" value="Covered" /> Covered</label>
-          <label><input type="checkbox" class="host-amenity" value="24/7 Access" /> 24/7 Access</label>
-        </div>
-      </div>
-      <button class="btn-primary" style="width:100%;" onclick="saveHostSpace()">Publish Space</button>
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div id="toast"></div>
 
   <script>
-    const THEME_KEY = "parkAssistTheme";
-    const BOOKINGS_KEY = "parkAssistBookings";
-
-    let spots = [
-      { id: 1, name: "Metro Center Garage", address: "120 Market St, Downtown", distance: "0.2 mi", rating: 4.8, hourly: 6, daily: 28, monthly: 240, spotsLeft: 14, amenities: ["Covered", "EV Charging", "24/7 Access"], x: 24, y: 32 },
-      { id: 2, name: "Civic Plaza Valet", address: "450 Grand Ave", distance: "0.4 mi", rating: 4.9, hourly: 9, daily: 38, monthly: 310, spotsLeft: 6, amenities: ["Valet", "Covered", "24/7 Access"], x: 58, y: 26 },
-      { id: 3, name: "Elm St P2P Driveway", address: "88 Elm St", distance: "0.3 mi", rating: 4.7, hourly: 4, daily: 18, monthly: 150, spotsLeft: 2, amenities: ["P2P Driveway", "24/7 Access"], x: 38, y: 65 },
-      { id: 4, name: "Tech Hub EV Lot", address: "300 Innovation Way", distance: "0.5 mi", rating: 4.8, hourly: 7, daily: 30, monthly: 260, spotsLeft: 9, amenities: ["EV Charging", "24/7 Access"], x: 74, y: 44 },
-      { id: 5, name: "Harborview Covered Deck", address: "15 Bayfront Blvd", distance: "0.6 mi", rating: 4.6, hourly: 5, daily: 24, monthly: 210, spotsLeft: 18, amenities: ["Covered"], x: 20, y: 74 },
-      { id: 6, name: "Oakridge P2P Carport", address: "214 Oakridge Ln", distance: "0.7 mi", rating: 4.9, hourly: 3, daily: 15, monthly: 130, spotsLeft: 1, amenities: ["P2P Driveway", "Covered"], x: 64, y: 72 },
-      { id: 7, name: "Union Station Valet", address: "500 Station Sq", distance: "0.8 mi", rating: 4.7, hourly: 8, daily: 35, monthly: 290, spotsLeft: 11, amenities: ["Valet", "EV Charging", "24/7 Access"], x: 46, y: 40 },
-      { id: 8, name: "Midtown 24/7 Express", address: "710 Pine St", distance: "0.9 mi", rating: 4.5, hourly: 5, daily: 22, monthly: 195, spotsLeft: 20, amenities: ["24/7 Access", "Covered"], x: 82, y: 24 }
+    const CITIES = [
+      { name: 'All India', coords: [20.5937, 78.9629], zoom: 5 },
+      { name: 'Mumbai', coords: [19.0760, 72.8777], zoom: 12 },
+      { name: 'Delhi NCR', coords: [28.5672, 77.1520], zoom: 11 },
+      { name: 'Bengaluru', coords: [12.9716, 77.6146], zoom: 12 },
+      { name: 'Hyderabad', coords: [17.4504, 78.3812], zoom: 12 },
+      { name: 'Pune', coords: [18.5362, 73.8940], zoom: 13 },
+      { name: 'Surat', coords: [21.1418, 72.7709], zoom: 13 }
     ];
 
-    let activeRate = "hourly";
-    let activeAmenity = "All";
-    let selectedSpotId = null;
-    let activeBookingSpot = null;
-    let carPinVisible = false;
+    const AMENITIES = ['All', 'EV Charging', 'Covered', '24/7 Access', 'P2P Driveway', 'Valet'];
 
-    function initTheme() {
-      const saved = localStorage.getItem(THEME_KEY) || "light";
-      document.documentElement.setAttribute("data-theme", saved);
-      updateThemeBtn(saved);
+    let spots = [
+      { id: 1, name: 'BKC Corporate Plaza Parking', city: 'Mumbai', area: 'Bandra Kurla Complex (BKC)', lat: 19.0653, lng: 72.8682, hourly: 80, daily: 450, monthly: 6500, amenities: ['Covered', 'EV Charging', '24/7 Access', 'Valet'], slots: 18 },
+      { id: 2, name: 'Nariman Point Marine Deck', city: 'Mumbai', area: 'Nariman Point', lat: 18.9256, lng: 72.8242, hourly: 100, daily: 550, monthly: 8000, amenities: ['Covered', '24/7 Access', 'Valet'], slots: 11 },
+      { id: 3, name: 'Linking Road Valet Hub', city: 'Mumbai', area: 'Bandra West (Linking Road)', lat: 19.0644, lng: 72.8358, hourly: 90, daily: 500, monthly: 7000, amenities: ['Valet', 'EV Charging'], slots: 9 },
+      { id: 4, name: 'Phoenix Palladium Smart Park', city: 'Mumbai', area: 'Lower Parel', lat: 18.9949, lng: 72.8249, hourly: 100, daily: 600, monthly: 8500, amenities: ['Covered', 'EV Charging', '24/7 Access', 'Valet'], slots: 24 },
+      { id: 5, name: 'Mumbai Airport T2 Multi-Level', city: 'Mumbai', area: 'Andheri East (T2)', lat: 19.0974, lng: 72.8742, hourly: 120, daily: 700, monthly: 9500, amenities: ['Covered', '24/7 Access', 'EV Charging'], slots: 42 },
+      { id: 6, name: 'Colaba Causeway Heritage Lot', city: 'Mumbai', area: 'Colaba Causeway', lat: 18.9151, lng: 72.8295, hourly: 70, daily: 400, monthly: 5500, amenities: ['24/7 Access', 'P2P Driveway'], slots: 6 },
+      { id: 7, name: 'Connaught Place Inner Circle', city: 'Delhi NCR', area: 'Connaught Place', lat: 28.6315, lng: 77.2167, hourly: 60, daily: 350, monthly: 5000, amenities: ['Covered', '24/7 Access', 'EV Charging'], slots: 15 },
+      { id: 8, name: 'CyberHub Underground Bay', city: 'Delhi NCR', area: 'CyberHub Gurugram', lat: 28.4950, lng: 77.0895, hourly: 70, daily: 400, monthly: 6000, amenities: ['Covered', 'EV Charging', 'Valet', '24/7 Access'], slots: 28 },
+      { id: 9, name: 'MG Road / Brigade Metro Park', city: 'Bengaluru', area: 'MG Road / Brigade Road', lat: 12.9756, lng: 77.6066, hourly: 60, daily: 350, monthly: 5200, amenities: ['Covered', 'EV Charging', '24/7 Access'], slots: 14 },
+      { id: 10, name: 'Indiranagar 100ft Driveway', city: 'Bengaluru', area: 'Indiranagar 100ft Road', lat: 12.9784, lng: 77.6408, hourly: 50, daily: 300, monthly: 4500, amenities: ['P2P Driveway', 'EV Charging'], slots: 4 },
+      { id: 11, name: 'HITEC City Cyber Towers Park', city: 'Hyderabad', area: 'HITEC City', lat: 17.4504, lng: 78.3812, hourly: 50, daily: 280, monthly: 4200, amenities: ['Covered', 'EV Charging', '24/7 Access'], slots: 20 },
+      { id: 12, name: 'Koregaon Park Lane 7 Lot', city: 'Pune', area: 'Koregaon Park', lat: 18.5362, lng: 73.8940, hourly: 45, daily: 250, monthly: 3800, amenities: ['P2P Driveway', '24/7 Access'], slots: 7 },
+      { id: 13, name: 'Vesu / Dumas Road Plaza Park', city: 'Surat', area: 'Vesu / Dumas Road', lat: 21.1418, lng: 72.7709, hourly: 40, daily: 220, monthly: 3200, amenities: ['Covered', 'EV Charging', '24/7 Access'], slots: 16 }
+    ];
+
+    let selectedCity = 'Mumbai';
+    let selectedAmenity = 'All';
+    let rateMode = 'hourly';
+    let activeSpotId = null;
+    let bookingSpot = null;
+    let userMarker = null;
+    let carMarker = null;
+    let markersById = {};
+
+    // Initialize Leaflet Map centered on Mumbai
+    const map = L.map('map').setView([19.0760, 72.8777], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+    const markersLayer = L.layerGroup().addTo(map);
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.display = 'none'; }, 3200);
     }
 
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('parkAssistTheme', theme);
+      document.getElementById('themeToggle').textContent = theme === 'dark' ? '☀️ Light' : '🌙 Dark';
+    }
     function toggleTheme() {
-      const current = document.documentElement.getAttribute("data-theme") || "light";
-      const next = current === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      localStorage.setItem(THEME_KEY, next);
-      updateThemeBtn(next);
-    }
-
-    function updateThemeBtn(theme) {
-      const btn = document.getElementById("themeToggleBtn");
-      if (btn) btn.textContent = theme === "dark" ? "☀️ Light" : "🌙 Dark";
+      const cur = document.documentElement.getAttribute('data-theme');
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
     }
 
     function getBookings() {
-      try {
-        return JSON.parse(localStorage.getItem(BOOKINGS_KEY) || "[]");
-      } catch {
-        return [];
-      }
+      try { return JSON.parse(localStorage.getItem('parkAssistBookings') || '[]'); }
+      catch { return []; }
     }
-
     function saveBookings(list) {
-      localStorage.setItem(BOOKINGS_KEY, JSON.stringify(list));
-      updateBookingsBadge();
+      localStorage.setItem('parkAssistBookings', JSON.stringify(list));
+      document.getElementById('bookingsBadge').textContent = list.length;
     }
 
-    function updateBookingsBadge() {
-      const badge = document.getElementById("bookingsBadge");
-      if (badge) badge.textContent = getBookings().length;
+    function switchTab(tab) {
+      const isFind = tab === 'find';
+      document.getElementById('findView').style.display = isFind ? 'grid' : 'none';
+      document.getElementById('bookingsView').classList.toggle('active', !isFind);
+      document.getElementById('tabFind').classList.toggle('active', isFind);
+      document.getElementById('tabBookings').classList.toggle('active', !isFind);
+      if (isFind) setTimeout(() => map.invalidateSize(), 100);
+      else renderBookings();
     }
 
-    function setActiveNav(id) {
-      document.getElementById("findParkingBtn").classList.toggle("active", id === "findParkingBtn");
-      document.getElementById("myBookingsBtn").classList.toggle("active", id === "myBookingsBtn");
+    function selectCity(cityName) {
+      selectedCity = cityName;
+      const c = CITIES.find(x => x.name === cityName);
+      if (c) map.flyTo(c.coords, c.zoom, { duration: 1.1 });
+      renderAll();
     }
 
-    function resetView() {
-      document.getElementById("searchSection").style.display = "block";
-      document.getElementById("findParkingView").style.display = "grid";
-      document.getElementById("myBookingsView").classList.remove("active");
-      setActiveNav("findParkingBtn");
-      render();
+    function setRateMode(mode) {
+      rateMode = mode;
+      document.querySelectorAll('.rate-tab').forEach(b => b.classList.toggle('active', b.dataset.rate === mode));
+      renderAll();
     }
 
-    function showMyBookings() {
-      document.getElementById("searchSection").style.display = "none";
-      document.getElementById("findParkingView").style.display = "none";
-      document.getElementById("myBookingsView").classList.add("active");
-      setActiveNav("myBookingsBtn");
-      renderMyBookings();
-    }
-
-    function renderMyBookings() {
-      const container = document.getElementById("myBookingsList");
-      const bookings = getBookings();
-      if (!bookings.length) {
-        container.innerHTML = `
-          <div class="empty-state">
-            <p style="font-size:1.05rem;font-weight:600;margin-bottom:0.5rem;">No saved bookings yet</p>
-            <p style="font-size:0.9rem;margin-bottom:1rem;">Reserve a parking spot to see your digital QR passes here.</p>
-            <button class="btn-primary" onclick="resetView()">Find Parking</button>
-          </div>`;
-        return;
-      }
-      container.innerHTML = bookings.map(b => `
-        <div class="booking-card">
-          <div>
-            <div style="font-weight:700;font-size:1.05rem;">${b.spotName}</div>
-            <div style="font-size:0.84rem;color:var(--text-muted);">${b.spotAddress}</div>
-            <div style="font-size:0.85rem;margin-top:0.4rem;">
-              <strong>Pass:</strong> ${b.code} • <strong>Plate:</strong> ${b.plate} • <strong>Duration:</strong> ${b.qty} ${b.unit} • <strong>Total:</strong> $${b.total}
-            </div>
-          </div>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-            <button class="btn-primary" onclick="viewSavedQR('${b.id}')">View QR Pass</button>
-            <button class="btn-danger" onclick="cancelBooking('${b.id}')">Cancel</button>
-          </div>
-        </div>
-      `).join("");
-    }
-
-    function viewSavedQR(bookingId) {
-      const booking = getBookings().find(b => b.id === bookingId);
-      if (!booking) return;
-      document.getElementById("bookingModalTitle").textContent = "Digital QR Pass";
-      document.getElementById("bookingSpotAddress").textContent = booking.spotAddress;
-      document.getElementById("bookingFormArea").style.display = "none";
-      document.getElementById("qrScreen").classList.add("active");
-      document.getElementById("passCodeText").textContent = booking.code;
-      document.getElementById("qrPassDetails").textContent =
-        `${booking.spotName} • ${booking.qty} ${booking.unit} • Plate: ${booking.plate}`;
-      drawQRCode(booking.code + booking.plate);
-      document.getElementById("bookingModal").classList.add("open");
-    }
-
-    function cancelBooking(bookingId) {
-      const updated = getBookings().filter(b => b.id !== bookingId);
-      saveBookings(updated);
-      renderMyBookings();
-      showToast("Booking cancelled");
-    }
-
-    function setRate(rate, el) {
-      activeRate = rate;
-      document.querySelectorAll(".rate-tab").forEach(t => t.classList.remove("active"));
-      el.classList.add("active");
-      render();
-    }
-
-    function setAmenity(amenity, el) {
-      activeAmenity = amenity;
-      document.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
-      el.classList.add("active");
-      render();
-    }
-
-    function getUnitLabel() {
-      return activeRate === "hourly" ? "/hr" : activeRate === "daily" ? "/day" : "/mo";
+    function selectAmenity(am) {
+      selectedAmenity = am;
+      renderAll();
     }
 
     function getFilteredSpots() {
-      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
       return spots.filter(s => {
-        const matchQ = !q || s.name.toLowerCase().includes(q) || s.address.toLowerCase().includes(q) || s.amenities.some(a => a.toLowerCase().includes(q));
-        const matchA = activeAmenity === "All" || s.amenities.includes(activeAmenity);
-        return matchQ && matchA;
+        const cityOk = selectedCity === 'All India' || s.city === selectedCity;
+        const amOk = selectedAmenity === 'All' || s.amenities.includes(selectedAmenity);
+        const qOk = !q || s.name.toLowerCase().includes(q) || s.area.toLowerCase().includes(q) || s.city.toLowerCase().includes(q);
+        return cityOk && amOk && qOk;
       });
     }
 
-    function render() {
+    function formatRate(s) {
+      const suffix = rateMode === 'hourly' ? '/hr' : rateMode === 'daily' ? '/day' : '/mo';
+      return `₹${s[rateMode]}${suffix}`;
+    }
+
+    function renderPills() {
+      document.getElementById('cityPills').innerHTML = CITIES.map(c =>
+        `<button class="pill ${selectedCity === c.name ? 'active' : ''}" onclick="selectCity('${c.name}')">${c.name}</button>`
+      ).join('');
+      document.getElementById('amenityPills').innerHTML = AMENITIES.map(a =>
+        `<button class="pill ${selectedAmenity === a ? 'active' : ''}" onclick="selectAmenity('${a}')">${a}</button>`
+      ).join('');
+    }
+
+    function focusSpot(id) {
+      activeSpotId = id;
+      const s = spots.find(x => x.id === id);
+      if (!s) return;
+      map.flyTo([s.lat, s.lng], 15, { duration: 0.9 });
+      renderAll();
+      if (markersById[id]) markersById[id].openPopup();
+    }
+
+    function renderAll() {
+      renderPills();
       const filtered = getFilteredSpots();
-      const unit = getUnitLabel();
-      document.getElementById("spotsList").innerHTML = filtered.length ? filtered.map(s => `
-        <div class="spot-card ${selectedSpotId === s.id ? "active" : ""}" onclick="selectSpot(${s.id})">
+      const listEl = document.getElementById('spotsList');
+      listEl.innerHTML = filtered.length ? filtered.map(s => `
+        <div class="spot-card ${activeSpotId === s.id ? 'active' : ''}" onclick="focusSpot(${s.id})">
           <div class="spot-top">
-            <div>
-              <div class="spot-title">${s.name}</div>
-              <div class="spot-addr">${s.address}</div>
-            </div>
-            <div class="spot-price">$${s[activeRate]}${unit}</div>
+            <div class="spot-title">${s.name}</div>
+            <div class="spot-price">${formatRate(s)}</div>
           </div>
-          <div class="spot-meta">
-            <span>📍 ${s.distance}</span>
-            <span>⭐ ${s.rating}</span>
-          </div>
-          <div class="spot-tags">${s.amenities.map(a => `<span class="tag">${a}</span>`).join("")}</div>
-          <div class="spot-actions">
-            <span class="spots-left">${s.spotsLeft} spots left</span>
-            <button class="btn-primary" onclick="event.stopPropagation(); openBookingModal(${s.id})">Book Now</button>
-          </div>
+          <div class="spot-meta">${s.area}, ${s.city} • ${s.slots} spots free</div>
+          <div class="spot-tags">${s.amenities.map(a => `<span class="tag">${a}</span>`).join('')}</div>
+          <button class="btn-primary" onclick="event.stopPropagation(); openBookingModal(${s.id})">Reserve Spot</button>
         </div>
-      `).join("") : `<div class="empty-state">No parking spots match your filters.</div>`;
+      `).join('') : '<p style="color:var(--text-muted); padding:1rem;">No parking spots match your filters.</p>';
 
-      document.getElementById("mapPins").innerHTML = filtered.map(s => `
-        <button class="map-pin ${selectedSpotId === s.id ? "active" : ""}" style="left:${s.x}%;top:${s.y}%;" onclick="selectSpot(${s.id})">
-          $${s[activeRate]}
-        </button>
-      `).join("");
+      markersLayer.clearLayers();
+      markersById = {};
+      filtered.forEach(s => {
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="price-marker ${activeSpotId === s.id ? 'active' : ''}">₹${s[rateMode]}</div>`,
+          iconSize: [64, 28],
+          iconAnchor: [32, 14]
+        });
+        const marker = L.marker([s.lat, s.lng], { icon }).addTo(markersLayer);
+        marker.bindPopup(`
+          <div style="min-width:190px;">
+            <strong>${s.name}</strong><br/>
+            <span style="font-size:12px;color:#64748b;">${s.area}, ${s.city}</span><br/>
+            <div style="margin:6px 0;font-weight:700;color:#2563eb;">${formatRate(s)} • ${s.slots} free</div>
+            <button class="btn-primary" style="width:100%;" onclick="openBookingModal(${s.id})">Reserve</button>
+          </div>
+        `);
+        marker.on('click', () => { activeSpotId = s.id; });
+        markersById[s.id] = marker;
+      });
     }
 
-    function selectSpot(id) {
-      selectedSpotId = id;
-      const spot = spots.find(s => s.id === id);
-      if (spot) {
-        document.getElementById("popupTitle").textContent = spot.name;
-        document.getElementById("popupAddr").textContent = spot.address;
-        document.getElementById("popupPrice").textContent = `$${spot[activeRate]}${getUnitLabel()}`;
-        document.getElementById("popupBookBtn").onclick = () => openBookingModal(spot.id);
-        document.getElementById("mapPopup").classList.add("visible");
+    function locateUser() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation is not supported by your browser.');
+        return;
       }
-      render();
+      showToast('Locating your GPS position...');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const { latitude, longitude } = pos.coords;
+          map.flyTo([latitude, longitude], 14, { duration: 1.1 });
+          if (userMarker) map.removeLayer(userMarker);
+          const pulseIcon = L.divIcon({
+            className: '',
+            html: '<div class="user-location-dot" title="You are here"></div>',
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+          });
+          userMarker = L.marker([latitude, longitude], { icon: pulseIcon })
+            .addTo(map)
+            .bindPopup('<strong>You are here</strong>')
+            .openPopup();
+          showToast('Centered on your live GPS location!');
+        },
+        () => {
+          showToast('Location permission denied. Please enable GPS access to use Near Me.');
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
     }
 
-    function toggleFindMyCar() {
-      carPinVisible = !carPinVisible;
-      document.getElementById("carPin").classList.toggle("visible", carPinVisible);
-      document.getElementById("findCarBtn").classList.toggle("active", carPinVisible);
-      showToast(carPinVisible ? "Parked car pin shown on map" : "Parked car pin hidden");
+    function toggleFindCar() {
+      const btn = document.getElementById('findCarBtn');
+      if (carMarker) {
+        map.removeLayer(carMarker);
+        carMarker = null;
+        btn.classList.remove('active-car');
+        showToast('Find My Car pin removed.');
+      } else {
+        const c = map.getCenter();
+        const carIcon = L.divIcon({
+          className: '',
+          html: '<div class="car-marker">🚗 My Car</div>',
+          iconSize: [80, 28],
+          iconAnchor: [40, 14]
+        });
+        carMarker = L.marker([c.lat, c.lng], { icon: carIcon, draggable: true })
+          .addTo(map)
+          .bindPopup('<strong>My Parked Car</strong><br/>Drag to adjust location.')
+          .openPopup();
+        btn.classList.add('active-car');
+        showToast('Car pin dropped at map center!');
+      }
     }
 
     function openBookingModal(id) {
-      activeBookingSpot = spots.find(s => s.id === id);
-      if (!activeBookingSpot) return;
-      document.getElementById("bookingModalTitle").textContent = "Reserve " + activeBookingSpot.name;
-      document.getElementById("bookingSpotAddress").textContent = activeBookingSpot.address;
-      document.getElementById("bookingFormArea").style.display = "block";
-      document.getElementById("qrScreen").classList.remove("active");
-      document.getElementById("durationUnit").value = activeRate;
-      updateBookingTotal();
-      document.getElementById("bookingModal").classList.add("open");
+      bookingSpot = spots.find(x => x.id === id);
+      if (!bookingSpot) return;
+      document.getElementById('bookSpotInfo').textContent = `${bookingSpot.name} (${bookingSpot.area}, ${bookingSpot.city})`;
+      const unitLabel = rateMode === 'hourly' ? 'Hours' : rateMode === 'daily' ? 'Days' : 'Months';
+      document.getElementById('bookDurationLabel').textContent = `Duration (${unitLabel})`;
+      document.getElementById('bookDuration').value = 2;
+      updateBookTotal();
+      document.getElementById('bookingModal').classList.add('open');
     }
 
-    function updateBookingTotal() {
-      if (!activeBookingSpot) return 0;
-      const unit = document.getElementById("durationUnit").value;
-      const qty = Math.max(1, parseInt(document.getElementById("durationQty").value || "1", 10));
-      const total = activeBookingSpot[unit] * qty;
-      document.getElementById("bookingTotal").textContent = "$" + total;
-      return total;
+    function updateBookTotal() {
+      if (!bookingSpot) return;
+      const qty = Math.max(1, parseInt(document.getElementById('bookDuration').value || '1', 10));
+      document.getElementById('bookTotal').textContent = `₹${bookingSpot[rateMode] * qty}`;
     }
 
     function confirmBooking() {
-      if (!activeBookingSpot) return;
-      const plate = document.getElementById("licensePlate").value.trim().toUpperCase() || "PARK-001";
-      const unit = document.getElementById("durationUnit").value;
-      const qty = Math.max(1, parseInt(document.getElementById("durationQty").value || "1", 10));
-      const total = updateBookingTotal();
-      const code = "PA-" + Math.floor(100000 + Math.random() * 900000);
-
-      const bookings = getBookings();
-      bookings.unshift({
-        id: "bk_" + Date.now(),
-        code,
-        spotId: activeBookingSpot.id,
-        spotName: activeBookingSpot.name,
-        spotAddress: activeBookingSpot.address,
-        plate,
-        unit,
-        qty,
+      if (!bookingSpot) return;
+      const qty = Math.max(1, parseInt(document.getElementById('bookDuration').value || '1', 10));
+      const total = bookingSpot[rateMode] * qty;
+      const vehicle = document.getElementById('bookVehicle').value.trim() || 'MH 01 AB 1234';
+      const code = 'PA-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+      const booking = {
+        id: code,
+        spotName: bookingSpot.name,
+        city: bookingSpot.city,
+        area: bookingSpot.area,
+        vehicle,
         total,
-        createdAt: new Date().toISOString()
-      });
-      saveBookings(bookings);
-
-      document.getElementById("bookingFormArea").style.display = "none";
-      document.getElementById("qrScreen").classList.add("active");
-      document.getElementById("passCodeText").textContent = code;
-      document.getElementById("qrPassDetails").textContent =
-        `${activeBookingSpot.name} • ${qty} ${unit} • Plate: ${plate}`;
-      drawQRCode(code + plate);
-      if (activeBookingSpot.spotsLeft > 1) activeBookingSpot.spotsLeft -= 1;
-      render();
-      showToast("Booking confirmed & saved!");
+        rateLabel: `${qty} ${rateMode}`,
+        createdAt: new Date().toLocaleString()
+      };
+      const list = getBookings();
+      list.unshift(booking);
+      saveBookings(list);
+      closeModal('bookingModal');
+      showQrPass(booking);
+      showToast('Booking confirmed! Digital QR Pass ready.');
     }
 
-    function drawQRCode(seed) {
-      const ctx = document.getElementById("qrCanvas").getContext("2d");
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, 160, 160);
-      ctx.fillStyle = "#0f172a";
-      let hash = 0;
-      for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-      const size = 10;
-      for (let r = 0; r < 16; r++) {
-        for (let c = 0; c < 16; c++) {
-          const isCorner = (r < 4 && c < 4) || (r < 4 && c > 11) || (r > 11 && c < 4);
-          hash = (hash * 1664525 + 1013904223) >>> 0;
-          if (isCorner || (hash & 1)) ctx.fillRect(c * size + 1, r * size + 1, size - 2, size - 2);
-        }
+    function showQrPass(b) {
+      document.getElementById('qrSpotName').textContent = b.spotName;
+      document.getElementById('qrDetails').textContent = `${b.area}, ${b.city} • ${b.vehicle} • ₹${b.total}`;
+      document.getElementById('qrCodeId').textContent = `PASS ID: ${b.id}`;
+      let cells = '';
+      for (let i = 0; i < 49; i++) {
+        const dark = (i % 2 === 0 || i % 3 === 0 || i < 7 || i > 41);
+        cells += `<div class="qr-cell ${dark ? '' : 'w'}"></div>`;
       }
+      document.getElementById('qrGrid').innerHTML = cells;
+      document.getElementById('qrModal').classList.add('open');
     }
 
-    function openHostModal() {
-      document.getElementById("hostModal").classList.add("open");
+    function renderBookings() {
+      const list = getBookings();
+      const el = document.getElementById('bookingsList');
+      el.innerHTML = list.length ? list.map((b, idx) => `
+        <div class="booking-card">
+          <div>
+            <strong>${b.spotName}</strong>
+            <div style="font-size:0.82rem;color:var(--text-muted);">${b.area}, ${b.city} • ${b.vehicle} • ₹${b.total} (${b.id})</div>
+          </div>
+          <div style="display:flex;gap:0.5rem;">
+            <button class="btn-secondary" onclick='showQrPass(${JSON.stringify(b)})'>View QR Pass</button>
+            <button class="btn-danger" onclick="cancelBooking(${idx})">Cancel</button>
+          </div>
+        </div>
+      `).join('') : '<p style="color:var(--text-muted);">No active bookings yet. Find a spot to reserve!</p>';
     }
 
-    function saveHostSpace() {
-      const name = document.getElementById("hostName").value.trim();
-      const address = document.getElementById("hostAddress").value.trim();
-      const hourly = Math.max(1, parseInt(document.getElementById("hostRate").value || "6", 10));
-      const spotsLeft = Math.max(1, parseInt(document.getElementById("hostSpots").value || "1", 10));
-      if (!name || !address) {
-        showToast("Please enter a name and address");
-        return;
-      }
-      const amenities = Array.from(document.querySelectorAll(".host-amenity:checked")).map(cb => cb.value);
-      spots.unshift({
+    function cancelBooking(idx) {
+      const list = getBookings();
+      list.splice(idx, 1);
+      saveBookings(list);
+      renderBookings();
+      showToast('Booking cancelled.');
+    }
+
+    function openListSpaceModal() {
+      document.getElementById('listSpaceModal').classList.add('open');
+    }
+
+    function submitNewSpace() {
+      const name = document.getElementById('newSpotName').value.trim();
+      if (!name) { showToast('Please enter a space name.'); return; }
+      const city = document.getElementById('newSpotCity').value;
+      const hourly = Math.max(10, parseInt(document.getElementById('newSpotHourly').value || '60', 10));
+      const c = map.getCenter();
+      const newSpot = {
         id: Date.now(),
         name,
-        address,
-        distance: "0.2 mi",
-        rating: 5.0,
+        city,
+        area: 'Custom Pin',
+        lat: c.lat,
+        lng: c.lng,
         hourly,
-        daily: hourly * 4,
-        monthly: hourly * 35,
-        spotsLeft,
-        amenities: amenities.length ? amenities : ["P2P Driveway"],
-        x: 30 + Math.floor(Math.random() * 40),
-        y: 30 + Math.floor(Math.random() * 40)
-      });
-      closeModal("hostModal");
-      render();
-      showToast("Your parking space is now live!");
+        daily: hourly * 6,
+        monthly: hourly * 80,
+        amenities: ['P2P Driveway', '24/7 Access'],
+        slots: 2
+      };
+      spots.unshift(newSpot);
+      selectedCity = 'All India';
+      closeModal('listSpaceModal');
+      renderAll();
+      focusSpot(newSpot.id);
+      showToast('New parking space listed on the map!');
     }
 
     function closeModal(id) {
-      document.getElementById(id).classList.remove("open");
+      document.getElementById(id).classList.remove('open');
     }
 
-    function showToast(msg) {
-      const t = document.getElementById("toast");
-      t.textContent = msg;
-      t.classList.add("show");
-      setTimeout(() => t.classList.remove("show"), 2500);
-    }
-
-    initTheme();
-    updateBookingsBadge();
-    render();
+    // Boot
+    applyTheme(localStorage.getItem('parkAssistTheme') || 'light');
+    saveBookings(getBookings());
+    renderAll();
   </script>
 </body>
 </html>
