@@ -588,7 +588,8 @@
 
     const OVERPASS_MIRRORS = [
       'https://overpass-api.de/api/interpreter',
-      'https://overpass.kumi.systems/api/interpreter'
+      'https://overpass.private.coffee/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
     ];
 
     const SEED_SPOTS = [
@@ -618,6 +619,7 @@
     let cursorScanEnabled = false;
     let cursorCircle = null;
     let cursorTimer = null;
+    let lastCursorLatLng = null;
     let markersById = {};
     let fetchTimer = null;
     let activeController = null;
@@ -693,26 +695,54 @@
       renderAll();
     }
 
-    // Global Search Engine (Nominatim -> flyTo -> auto-load OSM spots)
+    // Reliable Global Search Engine: Built-in Cities -> Photon (fast CORS) -> Nominatim fallback
     async function searchGlobalPlace() {
       const q = document.getElementById('searchInput').value.trim();
       if (!q) return;
+
+      const builtIn = CITIES.find(c => c.name.toLowerCase() === q.toLowerCase());
+      if (builtIn) {
+        selectCity(builtIn.name);
+        showToast(`Showing live parking in ${builtIn.name}`);
+        return;
+      }
+
       setMapStatus(`Searching "${q}" worldwide...`);
       try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
-        const data = await res.json();
-        if (data && data.length) {
-          const lat = parseFloat(data[0].lat);
-          const lng = parseFloat(data[0].lon);
-          selectedCity = '';
-          map.flyTo([lat, lng], 14, { duration: 0.9 });
-          showToast(`Showing live parking in ${data[0].display_name.split(',')[0]}`);
-        } else {
-          showToast('Location not found. Try a city or landmark name.');
+        // 1. Photon API (Komoot) — fast & reliable in browsers
+        const pRes = await fetch(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(q)}`);
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          if (pData.features && pData.features.length) {
+            const [lng, lat] = pData.features[0].geometry.coordinates;
+            const props = pData.features[0].properties || {};
+            const label = props.name || props.city || q;
+            selectedCity = '';
+            map.flyTo([lat, lng], 14, { duration: 0.9 });
+            showToast(`Showing live parking in ${label}`);
+            return;
+          }
         }
-      } catch (e) {
-        showToast('Search failed. Please try again.');
-      }
+      } catch (e) {}
+
+      try {
+        // 2. Nominatim fallback
+        const nRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+        if (nRes.ok) {
+          const nData = await nRes.json();
+          if (nData && nData.length) {
+            const lat = parseFloat(nData[0].lat);
+            const lng = parseFloat(nData[0].lon);
+            selectedCity = '';
+            map.flyTo([lat, lng], 14, { duration: 0.9 });
+            showToast(`Showing live parking in ${nData[0].display_name.split(',')[0]}`);
+            return;
+          }
+        }
+      } catch (e) {}
+
+      setMapStatus('Location not found');
+      showToast(`Could not find "${q}". Try a city or landmark name.`);
     }
 
     function setRateMode(mode) {
@@ -834,11 +864,12 @@
       clusterGroup.addLayers(markerList);
     }
 
-    // Query Overpass with automatic mirror fallback
+    // GET-based Overpass query with 3 active mirrors
     async function queryOverpass(query, signal) {
-      for (const url of OVERPASS_MIRRORS) {
+      const encoded = encodeURIComponent(query.trim());
+      for (const base of OVERPASS_MIRRORS) {
         try {
-          const res = await fetch(url, { method: 'POST', body: query, signal });
+          const res = await fetch(`${base}?data=${encoded}`, { signal });
           if (res.ok) return await res.json();
         } catch (err) {
           if (err.name === 'AbortError') throw err;
@@ -899,14 +930,7 @@
       const bbox = `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`;
       setMapStatus('Searching live parking in view...');
 
-      const query = `
-        [out:json][timeout:14];
-        (
-          node["amenity"="parking"](${bbox});
-          way["amenity"="parking"](${bbox});
-        );
-        out center 200;
-      `;
+      const query = `[out:json][timeout:14];(node["amenity"="parking"](${bbox});way["amenity"="parking"](${bbox}););out center 200;`;
 
       try {
         const data = await queryOverpass(query, activeController.signal);
@@ -922,7 +946,7 @@
       }
     }
 
-    // Cursor Scan Mode: searches 1.5km radius wherever you pause your mouse on the map
+    // Cursor Scan Mode: debounced 1s + 300m threshold + proper error handling
     function toggleCursorScan() {
       cursorScanEnabled = !cursorScanEnabled;
       const btn = document.getElementById('cursorScanBtn');
@@ -931,8 +955,9 @@
       if (!cursorScanEnabled && cursorCircle) {
         map.removeLayer(cursorCircle);
         cursorCircle = null;
+        lastCursorLatLng = null;
       }
-      showToast(cursorScanEnabled ? 'Move cursor over any area on the map to scan!' : 'Cursor Scan disabled.');
+      showToast(cursorScanEnabled ? 'Pause cursor over any area on the map to scan!' : 'Cursor Scan disabled.');
     }
 
     map.on('mousemove', e => {
@@ -942,19 +967,16 @@
       } else {
         cursorCircle.setLatLng(e.latlng);
       }
+      if (lastCursorLatLng && getDistanceKm(lastCursorLatLng.lat, lastCursorLatLng.lng, e.latlng.lat, e.latlng.lng) < 0.3) {
+        return;
+      }
       clearTimeout(cursorTimer);
       cursorTimer = setTimeout(async () => {
+        lastCursorLatLng = e.latlng;
         if (activeController) activeController.abort();
         activeController = new AbortController();
         setMapStatus('Scanning under cursor...');
-        const query = `
-          [out:json][timeout:10];
-          (
-            node["amenity"="parking"](around:1500,${e.latlng.lat.toFixed(5)},${e.latlng.lng.toFixed(5)});
-            way["amenity"="parking"](around:1500,${e.latlng.lat.toFixed(5)},${e.latlng.lng.toFixed(5)});
-          );
-          out center 100;
-        `;
+        const query = `[out:json][timeout:10];(node["amenity"="parking"](around:1500,${e.latlng.lat.toFixed(5)},${e.latlng.lng.toFixed(5)});way["amenity"="parking"](around:1500,${e.latlng.lat.toFixed(5)},${e.latlng.lng.toFixed(5)}););out center 100;`;
         try {
           const data = await queryOverpass(query, activeController.signal);
           const liveSpots = parseOsmElements(data.elements);
@@ -962,8 +984,12 @@
           spots = [...staticSpots, ...liveSpots];
           renderAll();
           setMapStatus(`Found ${liveSpots.length} spots under cursor`);
-        } catch (err) {}
-      }, 650);
+        } catch (err) {
+          if (err.name !== 'AbortError') {
+            setMapStatus('Cursor scan busy — move cursor to retry');
+          }
+        }
+      }, 1000);
     });
 
     map.on('moveend', () => {
