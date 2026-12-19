@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Park Assist — Smart Parking Finder & Reservations</title>
+  <style>
+    :root {
+      --bg-dark: #0b1220;
+      --bg-surface: #111a2e;
+      --bg-light: #f8fafc;
+      --card-bg: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --blue: #2563eb;
+      --blue-hover: #1d4ed8;
+      --emerald: #10b981;
+      --emerald-dark: #059669;
+      --amber: #f59e0b;
+      --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg-light);
+      color: var(--text-main);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    header {
+      background: var(--bg-dark);
+      color: #fff;
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 700;
+      font-size: 1.2rem;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+    }
+    .logo-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--blue), var(--emerald));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: #fff;
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+    .nav-btn {
+      background: transparent;
+      color: #cbd5e1;
+      border: 1px solid rgba(255,255,255,0.14);
+      padding: 0.5rem 0.95rem;
+      border-radius: 999px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .nav-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .nav-btn.car-saved { background: rgba(16, 185, 129, 0.18); border-color: var(--emerald); color: #6ee7b7; }
+
+    /* Search & Filter Hero */
+    .search-section {
+      background: var(--bg-surface);
+      color: #fff;
+      padding: 1.25rem 1.5rem 1.35rem;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .search-container {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .search-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      background: rgba(255,255,255,0.06);
+      padding: 0.55rem;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .input-wrap {
+      flex: 1 1 260px;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: #fff;
+      color: var(--text-main);
+      padding: 0.6rem 0.9rem;
+      border-radius: 11px;
+    }
+    .input-wrap input {
+      border: none;
+      outline: none;
+      width: 100%;
+      font-size: 0.95rem;
+      color: var(--text-main);
+      background: transparent;
+    }
+    .rate-tabs {
+      display: flex;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 0.25rem;
+      border-radius: 11px;
+      gap: 0.25rem;
+    }
+    .rate-tab {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      padding: 0.5rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .rate-tab.active {
+      background: var(--blue);
+      color: #fff;
+    }
+    .search-btn {
+      background: var(--emerald);
+      color: #06281e;
+      border: none;
+      padding: 0.7rem 1.4rem;
+      border-radius: 11px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .search-btn:hover { background: #34d399; }
+
+    .filters-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .filter-pill {
+      background: rgba(255,255,255,0.08);
+      color: #cbd5e1;
+      border: 1px solid rgba(255,255,255,0.12);
+      padding: 0.4rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .filter-pill:hover { background: rgba(255,255,255,0.15); color: #fff; }
+    .filter-pill.active {
+      background: var(--emerald);
+      color: #06281e;
+      border-color: var(--emerald);
+    }
+
+    /* Split Screen Main */
+    .main-split {
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 1.25rem;
+      padding: 1.25rem 1.5rem;
+    }
+    .results-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .results-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+    .spots-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .spot-card {
+      background: var(--card-bg);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.1rem;
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      box-shadow: var(--shadow);
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    .spot-card:hover { border-color: #93c5fd; transform: translateY(-1px); }
+    .spot-card.highlighted {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+    }
+    .spot-info { flex: 1; display: flex; flex-direction: column; gap: 0.45rem; }
+    .spot-top { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .spot-type {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.18rem 0.55rem;
+      border-radius: 6px;
+      background: #eff6ff;
+      color: var(--blue);
+    }
+    .spot-type.p2p { background: #ecfdf5; color: var(--emerald-dark); }
+    .spot-type.airport { background: #fef3c7; color: #b45309; }
+    .spot-name { font-size: 1.08rem; font-weight: 700; color: var(--text-main); }
+    .spot-address { font-size: 0.85rem; color: var(--text-muted); }
+    .spot-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      font-size: 0.82rem;
+      color: #475569;
+      flex-wrap: wrap;
+    }
+    .spots-left { color: var(--emerald-dark); font-weight: 700; }
+    .spots-left.low { color: #dc2626; }
+    .amenities { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.2rem; }
+    .amenity-tag {
+      font-size: 0.75rem;
+      background: #f1f5f9;
+      color: #334155;
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      font-weight: 500;
+    }
+    .spot-cta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: space-between;
+      min-width: 118px;
+    }
+    .price-block { text-align: right; }
+    .price-main { font-size: 1.35rem; font-weight: 800; color: var(--text-main); }
+    .price-sub { font-size: 0.75rem; color: var(--text-muted); }
+    .book-btn {
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      padding: 0.6rem 1.05rem;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: 0.2s;
+      width: 100%;
+    }
+    .book-btn:hover { background: var(--blue-hover); }
+
+    /* Interactive Map Panel */
+    .map-panel {
+      position: sticky;
+      top: 84px;
+      height: calc(100vh - 110px);
+      min-height: 460px;
+      background: #0f172a;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+    .map-canvas {
+      position: relative;
+      flex: 1;
+      background:
+        linear-gradient(rgba(59, 130, 246, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(59, 130, 246, 0.08) 1px, transparent 1px),
+        radial-gradient(circle at 30% 35%, #1e293b 0%, #0f172a 70%);
+      background-size: 44px 44px, 44px 44px, 100% 100%;
+      overflow: hidden;
+    }
+    /* Decorative map roads */
+    .road-h, .road-v { position: absolute; background: rgba(148, 163, 184, 0.14); pointer-events: none; }
+    .road-h { height: 10px; left: 0; right: 0; }
+    .road-v { width: 10px; top: 0; bottom: 0; }
+    .map-badge {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      background: rgba(15, 23, 42, 0.88);
+      color: #e2e8f0;
+      padding: 0.45rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.14);
+      z-index: 5;
+    }
+    .map-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: #fff;
+      color: var(--text-main);
+      font-weight: 800;
+      font-size: 0.82rem;
+      padding: 0.35rem 0.65rem;
+      border-radius: 999px;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.35);
+      border: 2px solid var(--blue);
+      cursor: pointer;
+      transition: transform 0.18s, background 0.18s, color 0.18s;
+      z-index: 3;
+    }
+    .map-pin:hover, .map-pin.active {
+      background: var(--blue);
+      color: #fff;
+      transform: translate(-50%, -50%) scale(1.14);
+      z-index: 6;
+    }
+    .map-pin.p2p { border-color: var(--emerald); }
+    .map-pin.p2p.active, .map-pin.p2p:hover { background: var(--emerald); color: #06281e; }
+
+    .car-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: var(--amber);
+      color: #1e293b;
+      font-weight: 800;
+      font-size: 0.78rem;
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.28);
+      z-index: 7;
+      display: none;
+    }
+    .car-pin.visible { display: block; }
+
+    .map-popup {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      background: rgba(255, 255, 255, 0.97);
+      color: var(--text-main);
+      border-radius: 14px;
+      padding: 0.95rem 1.1rem;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      z-index: 10;
+    }
+    .map-popup.visible { display: flex; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 18, 32, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff;
+      color: var(--text-main);
+      width: 100%;
+      max-width: 480px;
+      border-radius: 18px;
+      padding: 1.5rem;
+      box-shadow: 0 24px 50px rgba(0,0,0,0.3);
+      position: relative;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .modal-title { font-size: 1.2rem; font-weight: 800; }
+    .close-btn {
+      background: #f1f5f9;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      font-size: 1.1rem;
+      cursor: pointer;
+      color: #475569;
+    }
+    .form-group { margin-bottom: 0.95rem; }
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 0.35rem;
+    }
+    .form-group input, .form-group select {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .form-group input:focus, .form-group select:focus { border-color: var(--blue); }
+    .price-summary {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+    .summary-row { display: flex; justify-content: space-between; margin-bottom: 0.35rem; }
+    .summary-total {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 1.05rem;
+      border-top: 1px solid var(--border);
+      padding-top: 0.5rem;
+      margin-top: 0.4rem;
+    }
+    .primary-btn {
+      width: 100%;
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      padding: 0.8rem;
+      border-radius: 11px;
+      font-weight: 700;
+      font-size: 0.98rem;
+      cursor: pointer;
+    }
+    .primary-btn.emerald { background: var(--emerald); color: #06281e; }
+
+    /* QR Pass Screen */
+    .qr-screen { text-align: center; display: none; }
+    .qr-screen.active { display: block; }
+    .qr-box {
+      background: #fff;
+      border: 2px dashed var(--emerald);
+      border-radius: 14px;
+      padding: 1rem;
+      display: inline-block;
+      margin: 0.85rem 0;
+    }
+    .pass-code {
+      font-family: monospace;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--blue);
+      margin-bottom: 0.5rem;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--bg-dark);
+      color: #fff;
+      padding: 0.75rem 1.15rem;
+      border-radius: 12px;
+      border: 1px solid var(--emerald);
+      font-size: 0.88rem;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      display: none;
+      z-index: 200;
+    }
+    .toast.show { display: block; }
+
+    @media (max-width: 920px) {
+      .main-split { grid-template-columns: 1fr; }
+      .map-panel { position: relative; top: 0; height: 360px; min-height: 320px; order: -1; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo" onclick="resetView()">
+      <div class="logo-badge">P</div>
+      <span>Park Assist</span>
+    </div>
+    <nav class="nav-actions">
+      <button class="nav-btn active" onclick="resetView()">Find Parking</button>
+      <button class="nav-btn" onclick="openHostModal()">+ List Your Space</button>
+      <button class="nav-btn" id="findCarBtn" onclick="toggleFindMyCar()">📍 Find My Car</button>
+    </nav>
+  </header>
+
+  <section class="search-section">
+    <div class="search-container">
+      <div class="search-bar">
+        <div class="input-wrap">
+          <span>🔍</span>
+          <input type="text" id="locationInput" placeholder="Search city, airport, venue, or address (e.g. Downtown, JFK, Pier 39)..." />
+        </div>
+        <div class="rate-tabs">
+          <button class="rate-tab active" data-rate="hourly" onclick="setRateMode('hourly', this)">Hourly</button>
+          <button class="rate-tab" data-rate="daily" onclick="setRateMode('daily', this)">Daily</button>
+          <button class="rate-tab" data-rate="monthly" onclick="setRateMode('monthly', this)">Monthly</button>
+        </div>
+        <button class="search-btn" onclick="applyFilters()">Search</button>
+      </div>
+
+      <div class="filters-row" id="filterPills">
+        <button class="filter-pill active" data-filter="All" onclick="setFilter('All', this)">All</button>
+        <button class="filter-pill" data-filter="EV Charging" onclick="setFilter('EV Charging', this)">⚡ EV Charging</button>
+        <button class="filter-pill" data-filter="Covered" onclick="setFilter('Covered', this)">🏢 Covered</button>
+        <button class="filter-pill" data-filter="24/7 Access" onclick="setFilter('24/7 Access', this)">🕒 24/7 Access</button>
+        <button class="filter-pill" data-filter="P2P Driveway" onclick="setFilter('P2P Driveway', this)">🏠 P2P Driveway</button>
+        <button class="filter-pill" data-filter="Valet" onclick="setFilter('Valet', this)">🔑 Valet</button>
+      </div>
+    </div>
+  </section>
+
+  <main class="main-split">
+    <section class="results-panel">
+      <div class="results-header">
+        <span id="resultsCount">Showing 8 parking spots</span>
+        <span id="rateLabel">Rates shown: Hourly</span>
+      </div>
+      <div class="spots-list" id="spotsList"></div>
+    </section>
+
+    <aside class="map-panel">
+      <div class="map-canvas" id="mapCanvas">
+        <div class="road-h" style="top: 28%;"></div>
+        <div class="road-h" style="top: 66%;"></div>
+        <div class="road-v" style="left: 32%;"></div>
+        <div class="road-v" style="left: 71%;"></div>
+        <div class="map-badge">Live Map • Click any price pin</div>
+        <div id="mapPins"></div>
+        <div class="car-pin" id="carPin" style="left: 52%; top: 48%;">🚗 My Parked Car</div>
+        <div class="map-popup" id="mapPopup">
+          <div>
+            <div style="font-weight: 800; font-size: 0.98rem;" id="popupTitle"></div>
+            <div style="font-size: 0.8rem; color: #64748b;" id="popupSub"></div>
+          </div>
+          <button class="book-btn" style="width: auto; padding: 0.5rem 0.9rem;" id="popupBookBtn">Book Now</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Booking Modal -->
+  <div class="modal-backdrop" id="bookingModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="bookingModalTitle">Reserve Parking</h2>
+        <button class="close-btn" onclick="closeModal('bookingModal')">×</button>
+      </div>
+
+      <div id="bookingFormArea">
+        <p style="font-size: 0.88rem; color: #64748b; margin-bottom: 1rem;" id="bookingSpotAddress"></p>
+        <div class="form-group">
+          <label for="durationUnit">Duration Type</label>
+          <select id="durationUnit" onchange="updateBookingTotal()">
+            <option value="hours">Hours</option>
+            <option value="days">Days</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="durationQty">Duration</label>
+          <input type="number" id="durationQty" min="1" max="30" value="3" oninput="updateBookingTotal()" />
+        </div>
+        <div class="form-group">
+          <label for="licensePlate">Vehicle License Plate</label>
+          <input type="text" id="licensePlate" placeholder="e.g. ABC-1234" />
+        </div>
+        <div class="price-summary">
+          <div class="summary-row"><span>Parking Subtotal</span><span id="subtotalVal">$0.00</span></div>
+          <div class="summary-row"><span>Service & Digital Pass Fee</span><span>$1.50</span></div>
+          <div class="summary-total"><span>Total</span><span id="totalVal">$0.00</span></div>
+        </div>
+        <button class="primary-btn" onclick="confirmBooking()">Confirm Booking & Generate QR Pass</button>
+      </div>
+
+      <div class="qr-screen" id="qrScreen">
+        <div style="color: var(--emerald-dark); font-weight: 800; font-size: 1.1rem;">✓ Reservation Confirmed!</div>
+        <p style="font-size: 0.86rem; color: #64748b; margin-top: 0.25rem;" id="qrPassDetails"></p>
+        <div class="qr-box">
+          <canvas id="qrCanvas" width="160" height="160"></canvas>
+        </div>
+        <div class="pass-code" id="passCodeText">PA-849201</div>
+        <p style="font-size: 0.8rem; color: #64748b; margin-bottom: 1rem;">Scan this Digital QR Pass at the garage gate or show it to your P2P host.</p>
+        <button class="primary-btn emerald" onclick="closeModal('bookingModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- List Your Space (P2P Host) Modal -->
+  <div class="modal-backdrop" id="hostModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title">List Your Space (P2P Host)</h2>
+        <button class="close-btn" onclick="closeModal('hostModal')">×</button>
+      </div>
+      <form onsubmit="submitNewSpace(event)">
+        <div class="form-group">
+          <label for="hostTitle">Space Name</label>
+          <input type="text" id="hostTitle" required placeholder="e.g. Maple St. Private Driveway" />
+        </div>
+        <div class="form-group">
+          <label for="hostAddress">Address</label>
+          <input type="text" id="hostAddress" required placeholder="e.g. 412 Maple St, Midtown" />
+        </div>
+        <div class="form-group">
+          <label for="hostHourly">Hourly Rate ($)</label>
+          <input type="number" id="hostHourly" required min="2" max="100" value="6" />
+        </div>
+        <div class="form-group">
+          <label for="hostDaily">Daily Rate ($)</label>
+          <input type="number" id="hostDaily" required min="5" max="300" value="24" />
+        </div>
+        <div class="form-group">
+          <label for="hostAmenity">Primary Feature</label>
+          <select id="hostAmenity">
+            <option value="P2P Driveway">P2P Driveway</option>
+            <option value="EV Charging">EV Charging</option>
+            <option value="Covered">Covered</option>
+            <option value="24/7 Access">24/7 Access</option>
+          </select>
+        </div>
+        <button type="submit" class="primary-btn emerald">Publish Space to Live List</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const initialSpots = [
+      {
+        id: 1,
+        name: "Metro Center Underground Garage",
+        type: "Commercial",
+        address: "240 Market St, Downtown",
+        distance: "0.2 mi",
+        rating: 4.8,
+        spotsLeft: 14,
+        hourly: 8,
+        daily: 32,
+        monthly: 290,
+        amenities: ["Covered", "EV Charging", "24/7 Access"],
+        x: 22,
+        y: 34
+      },
+      {
+        id: 2,
+        name: "SkyPort Express Airport Lot",
+        type: "Airport",
+        address: "1800 Terminal Blvd, Airport District",
+        distance: "1.4 mi",
+        rating: 4.7,
+        spotsLeft: 38,
+        hourly: 5,
+        daily: 18,
+        monthly: 195,
+        amenities: ["24/7 Access", "Valet"],
+        x: 78,
+        y: 22
+      },
+      {
+        id: 3,
+        name: "Elmwood Private Driveway",
+        type: "P2P Driveway",
+        address: "88 Elmwood Ave, Arts District",
+        distance: "0.3 mi",
+        rating: 4.9,
+        spotsLeft: 2,
+        hourly: 4,
+        daily: 16,
+        monthly: 140,
+        amenities: ["P2P Driveway", "24/7 Access"],
+        x: 38,
+        y: 58
+      },
+      {
+        id: 4,
+        name: "Harborview Valet & Tower",
+        type: "Commercial",
+        address: "55 Embarcadero Way, Waterfront",
+        distance: "0.5 mi",
+        rating: 4.6,
+        spotsLeft: 9,
+        hourly: 10,
+        daily: 38,
+        monthly: 340,
+        amenities: ["Covered", "Valet", "EV Charging"],
+        x: 66,
+        y: 44
+      },
+      {
+        id: 5,
+        name: "Oakridge Covered Carport (P2P)",
+        type: "P2P Driveway",
+        address: "319 Oakridge Ln, Midtown",
+        distance: "0.6 mi",
+        rating: 4.9,
+        spotsLeft: 1,
+        hourly: 5,
+        daily: 20,
+        monthly: 165,
+        amenities: ["P2P Driveway", "Covered", "EV Charging"],
+        x: 18,
+        y: 72
+      },
+      {
+        id: 6,
+        name: "Union Station Park & Ride",
+        type: "Commercial",
+        address: "900 Transit Plaza, Central",
+        distance: "0.4 mi",
+        rating: 4.5,
+        spotsLeft: 27,
+        hourly: 6,
+        daily: 24,
+        monthly: 220,
+        amenities: ["Covered", "24/7 Access"],
+        x: 54,
+        y: 26
+      },
+      {
+        id: 7,
+        name: "JetPark Long-Term Shuttle Lot",
+        type: "Airport",
+        address: "2150 Aviation Pkwy, South Terminal",
+        distance: "1.9 mi",
+        rating: 4.6,
+        spotsLeft: 42,
+        hourly: 4,
+        daily: 15,
+        monthly: 160,
+        amenities: ["24/7 Access", "EV Charging"],
+        x: 84,
+        y: 74
+      },
+      {
+        id: 8,
+        name: "Cedar Lane Host Driveway",
+        type: "P2P Driveway",
+        address: "14 Cedar Ln, Stadium District",
+        distance: "0.7 mi",
+        rating: 4.8,
+        spotsLeft: 2,
+        hourly: 6,
+        daily: 22,
+        monthly: 175,
+        amenities: ["P2P Driveway", "24/7 Access"],
+        x: 46,
+        y: 80
+      }
+    ];
+
+    let spots = [...initialSpots];
+    let rateMode = "hourly";
+    let activeFilter = "All";
+    let selectedSpotId = null;
+    let activeBookingSpot = null;
+    let carPinned = false;
+
+    function getPrice(spot) {
+      if (rateMode === "daily") return { val: spot.daily, label: "/day" };
+      if (rateMode === "monthly") return { val: spot.monthly, label: "/mo" };
+      return { val: spot.hourly, label: "/hr" };
+    }
+
+    function render() {
+      const query = document.getElementById("locationInput").value.trim().toLowerCase();
+      const filtered = spots.filter(s => {
+        const matchesQuery = !query ||
+          s.name.toLowerCase().includes(query) ||
+          s.address.toLowerCase().includes(query) ||
+          s.type.toLowerCase().includes(query);
+        const matchesFilter = activeFilter === "All" ||
+          s.amenities.includes(activeFilter) ||
+          s.type === activeFilter;
+        return matchesQuery && matchesFilter;
+      });
+
+      document.getElementById("resultsCount").textContent =
+        `Showing ${filtered.length} parking spot${filtered.length === 1 ? "" : "s"}`;
+      document.getElementById("rateLabel").textContent =
+        `Rates shown: ${rateMode.charAt(0).toUpperCase() + rateMode.slice(1)}`;
+
+      const listEl = document.getElementById("spotsList");
+      listEl.innerHTML = filtered.map(spot => {
+        const p = getPrice(spot);
+        const typeClass = spot.type === "P2P Driveway" ? "p2p" : spot.type === "Airport" ? "airport" : "";
+        const lowClass = spot.spotsLeft <= 3 ? "low" : "";
+        const highlighted = selectedSpotId === spot.id ? "highlighted" : "";
+        return `
+          <div class="spot-card ${highlighted}" id="card-${spot.id}" onclick="selectSpot(${spot.id})">
+            <div class="spot-info">
+              <div class="spot-top">
+                <span class="spot-type ${typeClass}">${spot.type}</span>
+                <span class="spot-name">${spot.name}</span>
+              </div>
+              <div class="spot-address">${spot.address}</div>
+              <div class="spot-meta">
+                <span>🚶 ${spot.distance}</span>
+                <span>⭐ ${spot.rating.toFixed(1)}</span>
+                <span class="spots-left ${lowClass}">${spot.spotsLeft} spots left</span>
+              </div>
+              <div class="amenities">
+                ${spot.amenities.map(a => `<span class="amenity-tag">${a}</span>`).join("")}
+              </div>
+            </div>
+            <div class="spot-cta">
+              <div class="price-block">
+                <div class="price-main">$${p.val}<span style="font-size:0.8rem;font-weight:600;color:#64748b;">${p.label}</span></div>
+                <div class="price-sub">$${spot.hourly}/hr • $${spot.daily}/day</div>
+              </div>
+              <button class="book-btn" onclick="event.stopPropagation(); openBookingModal(${spot.id})">Book Now</button>
+            </div>
+          </div>
+        `;
+      }).join("") || `<div style="padding:2rem;text-align:center;color:#64748b;">No parking spots match your current filters.</div>`;
+
+      const pinsEl = document.getElementById("mapPins");
+      pinsEl.innerHTML = filtered.map(spot => {
+        const p = getPrice(spot);
+        const isP2P = spot.type === "P2P Driveway" ? "p2p" : "";
+        const isActive = selectedSpotId === spot.id ? "active" : "";
+        return `
+          <button class="map-pin ${isP2P} ${isActive}"
+            style="left: ${spot.x}%; top: ${spot.y}%;"
+            onclick="selectSpot(${spot.id})">$${p.val}</button>
+        `;
+      }).join("");
+    }
+
+    function selectSpot(id) {
+      selectedSpotId = id;
+      const spot = spots.find(s => s.id === id);
+      if (!spot) return;
+      render();
+      const card = document.getElementById(`card-${id}`);
+      if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+      const popup = document.getElementById("mapPopup");
+      const p = getPrice(spot);
+      document.getElementById("popupTitle").textContent = spot.name;
+      document.getElementById("popupSub").textContent = `${spot.address} • $${p.val}${p.label} • ${spot.spotsLeft} left`;
+      document.getElementById("popupBookBtn").onclick = () => openBookingModal(spot.id);
+      popup.classList.add("visible");
+    }
+
+    function setRateMode(mode, btn) {
+      rateMode = mode;
+      document.querySelectorAll(".rate-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      render();
+    }
+
+    function setFilter(filter, btn) {
+      activeFilter = filter;
+      document.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      render();
+    }
+
+    function applyFilters() {
+      render();
+    }
+
+    function resetView() {
+      document.getElementById("locationInput").value = "";
+      activeFilter = "All";
+      selectedSpotId = null;
+      document.querySelectorAll(".filter-pill").forEach((b, i) => b.classList.toggle("active", i === 0));
+      document.getElementById("mapPopup").classList.remove("visible");
+      render();
+    }
+
+    function openBookingModal(id) {
+      activeBookingSpot = spots.find(s => s.id === id);
+      if (!activeBookingSpot) return;
+      document.getElementById("bookingModalTitle").textContent = `Book: ${activeBookingSpot.name}`;
+      document.getElementById("bookingSpotAddress").textContent = activeBookingSpot.address;
+      document.getElementById("bookingFormArea").style.display = "block";
+      document.getElementById("qrScreen").classList.remove("active");
+      document.getElementById("durationUnit").value = rateMode === "daily" ? "days" : "hours";
+      document.getElementById("durationQty").value = rateMode === "daily" ? 1 : 3;
+      updateBookingTotal();
+      document.getElementById("bookingModal").classList.add("open");
+    }
+
+    function updateBookingTotal() {
+      if (!activeBookingSpot) return;
+      const unit = document.getElementById("durationUnit").value;
+      const qty = Math.max(1, parseInt(document.getElementById("durationQty").value || "1", 10));
+      const unitRate = unit === "days" ? activeBookingSpot.daily : activeBookingSpot.hourly;
+      const subtotal = unitRate * qty;
+      const total = subtotal + 1.5;
+      document.getElementById("subtotalVal").textContent = `$${subtotal.toFixed(2)}`;
+      document.getElementById("totalVal").textContent = `$${total.toFixed(2)}`;
+    }
+
+    function drawQRCode(seedText) {
+      const canvas = document.getElementById("qrCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, 160, 160);
+      ctx.fillStyle = "#0f172a";
+      const size = 10;
+      let hash = 0;
+      for (let i = 0; i < seedText.length; i++) {
+        hash = ((hash << 5) - hash) + seedText.charCodeAt(i);
+        hash |= 0;
+      }
+      for (let r = 1; r < 15; r++) {
+        for (let c = 1; c < 15; c++) {
+          const isCorner = (r < 5 && c < 5) || (r < 5 && c > 10) || (r > 10 && c < 5);
+          if (isCorner || ((Math.abs(hash + r * 31 + c * 17) % 3) === 0)) {
+            ctx.fillRect(c * size, r * size, size - 1, size - 1);
+          }
+        }
+      }
+    }
+
+    function confirmBooking() {
+      const plate = document.getElementById("licensePlate").value.trim().toUpperCase() || "PARK-001";
+      const unit = document.getElementById("durationUnit").value;
+      const qty = document.getElementById("durationQty").value;
+      const code = "PA-" + Math.floor(100000 + Math.random() * 900000);
+      document.getElementById("bookingFormArea").style.display = "none";
+      document.getElementById("qrScreen").classList.add("active");
+      document.getElementById("passCodeText").textContent = code;
+      document.getElementById("qrPassDetails").textContent =
+        `${activeBookingSpot.name} • ${qty} ${unit} • Plate: ${plate}`;
+      drawQRCode(code + plate);
+      if (activeBookingSpot.spotsLeft > 1) activeBookingSpot.spotsLeft -= 1;
+      render();
+    }
+
+    function openHostModal() {
+      document.getElementById("hostModal").classList.add("open");
+    }
+
+    function submitNewSpace(e) {
+      e.preventDefault();
+      const name = document.getElementById("hostTitle").value.trim();
+      const address = document.getElementById("hostAddress").value.trim();
+      const hourly = parseInt(document.getElementById("hostHourly").value, 10) || 6;
+      const daily = parseInt(document.getElementById("hostDaily").value, 10) || 24;
+      const amenity = document.getElementById("hostAmenity").value;
+      const newSpot = {
+        id: Date.now(),
+        name,
+        type: "P2P Driveway",
+        address,
+        distance: "0.1 mi",
+        rating: 5.0,
+        spotsLeft: 1,
+        hourly,
+        daily,
+        monthly: daily * 10,
+        amenities: amenity === "P2P Driveway" ? ["P2P Driveway", "24/7 Access"] : ["P2P Driveway", amenity],
+        x: Math.floor(20 + Math.random() * 60),
+        y: Math.floor(20 + Math.random() * 60)
+      };
+      spots.unshift(newSpot);
+      closeModal("hostModal");
+      e.target.reset();
+      render();
+      selectSpot(newSpot.id);
+      showToast("Your space is now live on Park Assist!");
+    }
+
+    function toggleFindMyCar() {
+      carPinned = !carPinned;
+      const pin = document.getElementById("carPin");
+      const btn = document.getElementById("findCarBtn");
+      if (carPinned) {
+        pin.classList.add("visible");
+        btn.classList.add("car-saved");
+        btn.textContent = "🚗 Car Pinned (Show)";
+        showToast("Parked car pin saved on the live map!");
+      } else {
+        pin.classList.remove("visible");
+        btn.classList.remove("car-saved");
+        btn.textContent = "📍 Find My Car";
+        showToast("Parked car pin cleared.");
+      }
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 3000);
+    }
+
+    render();
+  </script>
+</body>
+</html>
